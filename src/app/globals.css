@@ -95,6 +95,10 @@ textarea {
   color: #13221c;
 }
 
+.hub-card .stay-block .label {
+  color: #f7f3e8;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -128,6 +132,12 @@ textarea {
 
 .btn-block {
   width: 100%;
+}
+
+.btn-sm {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
 }
 
 .btn-primary {
@@ -1578,17 +1588,22 @@ textarea {
 }
 
 .info-btn {
-  width: 32px;
-  height: 32px;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
   flex: none;
-  border: 1px solid #13221c;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(125, 232, 186, 0.9);
   border-radius: 999px;
-  background: transparent;
-  color: #13221c;
-  font-family: var(--font-serif);
-  font-size: 16px;
-  font-weight: 700;
+  background: radial-gradient(circle at 35% 30%, rgba(231, 200, 126, 0.45), rgba(15, 46, 36, 0.96) 58%);
+  color: #f3e2a4;
+  box-shadow: 0 0 0 1px rgba(15, 36, 28, 0.4), 0 0 14px rgba(90, 220, 170, 0.45);
   cursor: pointer;
+}
+
+.info-btn:active {
+  transform: scale(0.96);
 }
 
 .info-pop {
@@ -1958,6 +1973,30 @@ textarea {
   letter-spacing: 0.08em;
 }
 
+.wx-card.is-clear,
+.wx-card.is-part {
+  background: linear-gradient(180deg, #fff3d4 0%, #fffaf0 46%);
+}
+
+.wx-card.is-snow {
+  background: linear-gradient(180deg, #e4f3ff 0%, #fffaf0 48%);
+}
+
+.wx-card.is-rain,
+.wx-card.is-storm {
+  background: linear-gradient(180deg, #e3f3fb 0%, #fffaf0 50%);
+}
+
+.wx-card.is-cloud,
+.wx-card.is-fog,
+.wx-card.is-unknown {
+  background: linear-gradient(180deg, #eef3f6 0%, #fffaf0 42%);
+}
+
+.hour-cell em {
+  color: #2f8fbe;
+}
+
 .wx-now {
   display: flex;
   align-items: center;
@@ -2025,9 +2064,10 @@ textarea {
 
 .hour-cell em {
   min-height: 14px;
-  color: #1f6b4a;
+  color: #2f8fbe;
   font-style: normal;
   font-size: 11px;
+  font-weight: 800;
 }
 
 .wx-more {
@@ -2155,6 +2195,100 @@ textarea {
   font-size: 14px;
   font-weight: 700;
   line-height: 1.5;
+}
+
+.chip-btn {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(19, 34, 28, 0.28);
+  border-radius: 999px;
+  background: #fffaf0;
+  color: #13221c;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.chip-btn.is-gold {
+  border-color: rgba(231, 200, 126, 0.7);
+  background: transparent;
+  color: #e7c87e;
+}
+
+.chip-btn.is-danger {
+  border-color: rgba(142, 21, 21, 0.4);
+  color: #8e1515;
+}
+
+.icon-btn {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(19, 34, 28, 0.2);
+  border-radius: 999px;
+  background: #fffaf0;
+  color: #13221c;
+  cursor: pointer;
+}
+
+.icon-btn.is-danger {
+  border-color: rgba(142, 21, 21, 0.35);
+  color: #8e1515;
+}
+
+.icon-btn.is-gold {
+  border-color: rgba(231, 200, 126, 0.7);
+  background: transparent;
+  color: #e7c87e;
+}
+
+.stop-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 14px;
+  background: #fffaf0;
+  padding: 10px 10px 10px 12px;
+  box-shadow: inset 0 0 0 1px #eadfcd;
+}
+
+.stop-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.pack-head {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.pack-head p {
+  margin: 0;
+  color: #4b5b53;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.pack-head strong {
+  color: #13221c;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.pack-head strong span {
+  color: #4b5b53;
+  font-size: 16px;
 }
 
 .flight-bar {

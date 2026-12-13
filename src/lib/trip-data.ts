@@ -4,6 +4,15 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export const STOP_CATEGORIES = ["景點", "住宿", "吃飯", "交通", "溫泉", "購物"] as const;
 export type StopCategory = (typeof STOP_CATEGORIES)[number];
 
+/** Itinerary picker. 住宿 stays a stored category, but it has its own block. */
+export const PLAN_CATEGORIES = ["景點", "吃飯", "交通", "溫泉", "購物"] as const;
+
+export const TIME_SLOTS = Array.from({ length: 48 }, (_, index) => {
+  const hour = String(Math.floor(index / 2)).padStart(2, "0");
+  const minute = index % 2 === 0 ? "00" : "30";
+  return `${hour}:${minute}`;
+});
+
 export function isExpenseCategory(value: string): value is ExpenseCategory {
   return (EXPENSE_CATEGORIES as readonly string[]).includes(value);
 }

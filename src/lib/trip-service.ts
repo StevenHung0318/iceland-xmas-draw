@@ -158,9 +158,13 @@ function requireRate(input: unknown, min: number, max: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-function requireClock(input: unknown): string | null {
-  if (input == null || input === "") return null;
-  if (typeof input !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input)) throw new AppError("時間請用 09:30", 400);
+function requireClock(input: unknown, required: boolean): string | null {
+  if (input == null || input === "") {
+    if (required) throw new AppError("請選時間", 400);
+    return null;
+  }
+  const pattern = required ? /^([01]\d|2[0-3]):(00|30)$/ : /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (typeof input !== "string" || !pattern.test(input)) throw new AppError(required ? "請選時間" : "時間請用 09:30", 400);
   return input;
 }
 
@@ -268,8 +272,8 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
     trip.stops.push({
       id: randomUUID(),
       date: requireTripDate(body.date),
-      title: requireText(body.title, 1, 40, "請填景點或住宿"),
-      time: requireClock(body.time),
+      title: requireText(body.title, 1, 40, "請填名稱"),
+      time: requireClock(body.time, body.category !== "住宿"),
       note: optionalText(body.note, 80, "備註請在 80 字以內"),
       category: requireStopCategory(body.category),
     });
@@ -283,8 +287,8 @@ export async function patchStop(body: Record<string, unknown>): Promise<HubState
   const doc = await mutateTrip((trip) => {
     const stop = trip.stops.find((item) => item.id === body.id);
     if (!stop) throw new AppError("找不到這個行程", 404);
-    stop.title = requireText(body.title, 1, 40, "請填景點或住宿");
-    stop.time = requireClock(body.time);
+    stop.title = requireText(body.title, 1, 40, "請填名稱");
+    stop.time = requireClock(body.time, body.category !== "住宿");
     stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     stop.category = requireStopCategory(body.category);
     return trip;

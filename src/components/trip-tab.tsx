@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/client";
-import { formatCelsius } from "@/lib/format";
+import { formatCelsius, noteLink } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
 import { auroraDetail, type LiveReport } from "@/lib/live";
-import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, sleepsOvernight, STOP_CATEGORIES, uniqueTripDates, type FlightLeg, type StopCategory } from "@/lib/trip-data";
+import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, TIME_SLOTS, uniqueTripDates, type FlightLeg, type StopCategory } from "@/lib/trip-data";
 import { flightCountdown, flightDeck, initialTripDate, tripFocus, type FlightTab, type TripFocus } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
 import { ProfileButton } from "./profile-button";
@@ -34,7 +34,7 @@ export function TripTab() {
           onChange={(id) => setMode(id === "gear" ? "gear" : "plan")}
           options={[
             { id: "plan", label: "行程" },
-            { id: "gear", label: "裝備", testId: "mode-gear" },
+            { id: "gear", label: "行李", testId: "mode-gear" },
           ]}
         />
       </div>
@@ -125,7 +125,7 @@ function WeatherCard({ focus, report }: { focus: TripFocus; report: LiveReport |
     return <section className="hub-card p-4 text-sm font-bold text-[#4b5b53]">天氣暫時沒有</section>;
   }
   return (
-    <section className="hub-card p-4" data-testid="live-weather">
+    <section className={`hub-card wx-card is-${skyKind(forecast.code)} p-4`} data-testid="live-weather">
       <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel.replace(" · 今晚極光", "")}</p>
       <div className="wx-now">
         <p className="wx-temp">{formatCelsius(forecast.tempC)}</p>
@@ -146,7 +146,7 @@ function WeatherCard({ focus, report }: { focus: TripFocus; report: LiveReport |
               <span>{hour.label}</span>
               <SkyIcon code={hour.code} />
               <strong>{hour.tempC === null ? "—" : formatCelsius(hour.tempC)}</strong>
-              {hour.pop !== null && hour.pop >= 15 ? <em>{hour.pop}%</em> : <em />}
+              {hour.pop !== null && hour.pop > 0 ? <em>{hour.pop}%</em> : <em />}
             </div>
           ))}
         </div>
@@ -181,20 +181,46 @@ function WeatherDetail({ forecast }: { forecast: PlaceForecast }) {
 
 function SkyIcon({ code }: { code: number | null }) {
   const kind = skyKind(code);
-  const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, "aria-hidden": true as const };
   if (kind === "clear") {
-    return <svg {...common}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19" /></svg>;
-  }
-  if (kind === "rain" || kind === "storm") {
-    return <svg {...common}><path d="M7 15a5 5 0 1 1 1-9 6 6 0 0 1 11 2 4 4 0 0 1 0 8H8" /><path d="M8 19v2M12 19v2M16 19v2" /></svg>;
+    return (
+      <svg className="sky is-sun" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2" fill="#e7a317" />
+        <g stroke="#e7a317" strokeWidth="1.7" strokeLinecap="round">
+          <path d="M12 2.2v2.2M12 19.6v2.2M2.2 12h2.2M19.6 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6" />
+        </g>
+      </svg>
+    );
   }
   if (kind === "snow") {
-    return <svg {...common}><path d="M12 3v18M5 7l14 10M19 7 5 17" /></svg>;
+    return (
+      <svg className="sky is-snow" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 16a4.5 4.5 0 0 1 .6-8.6 5.2 5.2 0 0 1 9.8 1.6A3.4 3.4 0 0 1 17 16H8a3 3 0 0 1-1-0" fill="#d5e4ee" stroke="#8aa4b8" strokeWidth="1.2" />
+        <path d="M8 19.2 9.2 21M12 18.4v2.6M15.2 19.2 16.4 21M9.2 20.2h2.2M12.6 20.2h2.2" stroke="#7ec8ff" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
   }
-  if (kind === "fog") {
-    return <svg {...common}><path d="M4 9h16M4 13h16M6 17h12" /></svg>;
+  if (kind === "rain" || kind === "storm") {
+    return (
+      <svg className="sky is-rain" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 15a4.5 4.5 0 0 1 .6-8.6 5.2 5.2 0 0 1 9.8 1.6A3.4 3.4 0 0 1 17 15Z" fill="#d5e4ee" stroke="#8aa4b8" strokeWidth="1.2" />
+        <path d="M8 17.5 7 21M12 17.2 11 21M16 17.5 15 21" stroke="#3aa0d8" strokeWidth="1.6" strokeLinecap="round" />
+        {kind === "storm" ? <path d="M12 10.5 10.2 14h2.1L11 17.2 14.4 12.6H12.2Z" fill="#e7c87e" /> : null}
+      </svg>
+    );
   }
-  return <svg {...common}><path d="M7 16a5 5 0 1 1 1-9 6 6 0 0 1 11 2 4 4 0 0 1-1 8H8" /></svg>;
+  if (kind === "part") {
+    return (
+      <svg className="sky is-sun" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="8" cy="8" r="3" fill="#e7a317" />
+        <path d="M8 15.5a4.2 4.2 0 0 1 .4-8 4.6 4.6 0 0 1 8.4 1.8 3 3 0 0 1-.4 6Z" fill="#eef3f6" stroke="#8aa4b8" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="sky is-cloud" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7 17a4.6 4.6 0 0 1 .5-9 5.4 5.4 0 0 1 10.2 1.7A3.6 3.6 0 0 1 17 17Z" fill="#dbe6ee" stroke="#8aa4b8" strokeWidth="1.2" />
+    </svg>
+  );
 }
 
 function AuroraCard({ focus, report }: { focus: TripFocus; report: LiveReport | null }) {
@@ -208,7 +234,13 @@ function AuroraCard({ focus, report }: { focus: TripFocus; report: LiveReport | 
     <section className="hub-card mt-3 p-4" data-testid="live-aurora">
       <div className="flex items-start justify-between gap-3">
         <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel}</p>
-        <button type="button" className="info-btn" aria-expanded={open} aria-label="極光計算" onClick={() => setOpen(true)}>i</button>
+        <button type="button" className="info-btn" aria-expanded={open} aria-label="極光計算" onClick={() => setOpen(true)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <circle cx="12" cy="7.4" r="1.1" fill="currentColor" />
+            <path d="M12 11.2v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+        </button>
       </div>
       <p className="chance">{percent}</p>
       <p className="m-0 text-sm font-bold text-[#13221c]">看到極光機率</p>
@@ -306,7 +338,6 @@ function FlightDeck({ now }: { now: number }) {
   const auto = flightDeck(now);
   const [pin, setPin] = useState<{ mode: typeof auto.mode; open: boolean } | null>(null);
   const [tab, setTab] = useState<FlightTab | null>(null);
-  const [mid, setMid] = useState(false);
   const pinned = pin?.mode === auto.mode ? pin : null;
   const open = pinned ? pinned.open : auto.mode === "outbound" || auto.mode === "return";
   const active = pinned || pin === null ? (tab ?? auto.tab) : auto.tab;
@@ -314,34 +345,27 @@ function FlightDeck({ now }: { now: number }) {
   const outbound = FLIGHT_GROUPS.find((group) => group.title.startsWith("去程"));
   const hop = FLIGHT_GROUPS.find((group) => group.title.startsWith("中段"));
   const inbound = FLIGHT_GROUPS.find((group) => group.title.startsWith("回程"));
-  const shown = active === "back" ? inbound : outbound;
-  if (!open) {
-    return (
-      <button type="button" className="flight-bar mt-4" data-testid="flight-deck" aria-expanded={false} onClick={() => setPin({ mode: auto.mode, open: true })}>
-        <span>航班</span>
-        <span>展開</span>
-      </button>
-    );
-  }
+  const shown = (active === "back" ? [inbound] : [outbound, hop]).filter((group): group is NonNullable<typeof group> => Boolean(group));
   return (
-    <section className="hub-card mt-4 p-4" data-testid="flight-deck">
+    <>
       <CountdownBlock now={now} />
-      <div className="mini-tabs mt-3" role="tablist" aria-label="航班">
-        {([["out", "去程"], ["back", "回程"]] as const).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={active === id} className={active === id ? "is-on" : undefined} onClick={() => setTab(id)}>{label}</button>
-        ))}
-      </div>
-      {shown ? <div className="mt-3"><FlightBoard groups={[shown]} /></div> : null}
-      {hop ? (
-        <div className="mt-3">
-          <button type="button" className="wx-more" aria-expanded={mid} onClick={() => setMid((value) => !value)}>
-            {mid ? "收合中段" : "中段 12/26 赫爾辛基 → 雷克雅維克"}
-          </button>
-          {mid ? <div className="mt-2"><FlightBoard groups={[hop]} /></div> : null}
-        </div>
-      ) : null}
-      <button type="button" className="wx-more" onClick={() => setPin({ mode: auto.mode, open: false })}>收合</button>
-    </section>
+      {open ? (
+        <section className="hub-card mt-3 p-4" data-testid="flight-deck">
+          <div className="mini-tabs" role="tablist" aria-label="航班">
+            {([["out", "去程"], ["back", "回程"]] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={active === id} className={active === id ? "is-on" : undefined} onClick={() => setTab(id)}>{label}</button>
+            ))}
+          </div>
+          <div className="mt-3"><FlightBoard groups={shown} /></div>
+          <button type="button" className="chip-btn mt-3" aria-expanded onClick={() => setPin({ mode: auto.mode, open: false })}>收合航班</button>
+        </section>
+      ) : (
+        <button type="button" className="flight-bar mt-3" data-testid="flight-deck" aria-expanded={false} onClick={() => setPin({ mode: auto.mode, open: true })}>
+          <span>航班資訊</span>
+          <span>展開</span>
+        </button>
+      )}
+    </>
   );
 }
 
@@ -356,7 +380,7 @@ function CountdownBlock({ now }: { now: number }) {
     ["秒", seconds % 60],
   ];
   return (
-    <div data-testid="countdown">
+    <section className="hub-card mt-4 p-4" data-testid="countdown">
       <p className="m-0 text-sm font-bold text-[#4b5b53]">{countdown.label}</p>
       <div className="count-row mt-3">
         {parts.map(([label, value]) => (
@@ -366,7 +390,7 @@ function CountdownBlock({ now }: { now: number }) {
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -430,9 +454,9 @@ function DaySwitcher({ hub, onHub, now }: { hub: HubState | null; onHub: (next: 
 function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubState | null; onHub: (next: HubState) => void; today?: boolean }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [time, setTime] = useState("");
+  const [time, setTime] = useState("09:00");
   const [note, setNote] = useState("");
-  const [category, setCategory] = useState<StopCategory>("景點");
+  const [category, setCategory] = useState<Exclude<StopCategory, "住宿">>("景點");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const stops = hub?.stops.filter((stop) => stop.date === date) ?? [];
@@ -447,7 +471,7 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
     try {
       onHub(await saveHub("/api/hub/stops", { date, title, time, note, category }));
       setTitle("");
-      setTime("");
+      setTime("09:00");
       setNote("");
       setCategory("景點");
       setOpen(false);
@@ -459,65 +483,163 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
   }
 
   return (
-    <article className={today ? "hub-card px-4 py-3 ring-2 ring-[#e7c87e]" : "hub-card px-4 py-3"}>
+    <article className={today ? "hub-card px-4 py-4 ring-2 ring-[#e7c87e]" : "hub-card px-4 py-4"}>
       <div className="flex items-center justify-between gap-3">
-        <h3 className="m-0 text-base font-bold text-[#13221c]">
+        <h3 className="m-0 text-lg font-bold text-[#13221c]">
           {formatDay(date)}
           {date === HINGE_DATE ? <span className="ml-2 text-xs font-bold text-[#8e1515]">轉場</span> : null}
         </h3>
-        <button type="button" className="text-btn" onClick={() => setOpen((value) => !value)}>{open ? "取消" : "新增"}</button>
+        <button type="button" className="chip-btn" onClick={() => setOpen((value) => !value)}>{open ? "取消" : "＋ 行程"}</button>
       </div>
-      {overnight ? (
-        <div className="stay-block" data-testid="stay-block">
-          <p className="stay-kicker">住宿</p>
-          {lodging.length === 0 ? <p className="stay-name">尚未填寫住宿</p> : lodging.map((stop) => (
-            <div key={stop.id} className="stay-row">
-              <p className="stay-name">{stop.title}{stop.note ? ` · ${stop.note}` : ""}</p>
-              <button type="button" className="text-btn is-gold" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}>刪除</button>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {plans.length === 0 && !overnight ? <p className="mt-1 text-sm text-[#4b5b53]">尚未安排</p> : null}
-      <ul className="mt-2 grid gap-2">
-        {plans.map((stop) => (
-          <li key={stop.id} className="rounded-xl bg-[#fffaf0] px-3 py-2 ring-1 ring-[#eadfcd]">
-            <p className="m-0 font-bold text-[#13221c]">
-              <span className={`stop-tag is-${stop.category}`}>{stop.category}</span>
-              {stop.time ? `${stop.time} ` : ""}{stop.title}
-            </p>
-            {stop.note ? <p className="mt-1 text-sm text-[#4b5b53]">{stop.note}</p> : null}
-            <div className="mt-1 flex gap-3">
-              <a className="text-btn" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.note || stop.title)}`} target="_blank" rel="noreferrer">導航</a>
-              <button
-                type="button"
-                className="text-btn"
-                onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}
-              >
-                刪除
-              </button>
-            </div>
-          </li>
-        ))}
+      {plans.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
+      <ul className="mt-3 grid gap-2">
+        {plans.map((stop) => {
+          const linked = noteLink(stop.note);
+          return (
+            <li key={stop.id} className="stop-row">
+              <div className="min-w-0 flex-1">
+                <p className="m-0 font-bold text-[#13221c]">
+                  <span className={`stop-tag is-${stop.category}`}>{stop.category}</span>
+                  {stop.time ? `${stop.time} ` : ""}{stop.title}
+                </p>
+                {linked.text ? <p className="mt-1 text-sm text-[#4b5b53]">{linked.text}</p> : null}
+              </div>
+              <div className="stop-actions">
+                {linked.href ? (
+                  <a className="icon-btn" href={linked.href} target="_blank" rel="noopener noreferrer" aria-label="開啟連結">
+                    <LinkIcon />
+                  </a>
+                ) : null}
+                <a className="icon-btn" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(linked.text || stop.title)}`} target="_blank" rel="noopener noreferrer" aria-label="導航">
+                  <PinIcon />
+                </a>
+                <button type="button" className="icon-btn is-danger" aria-label="刪除" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}>
+                  <TrashIcon />
+                </button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       {open ? (
         <form className="mt-3" onSubmit={(event) => void add(event)}>
-          <label className="label" htmlFor={`stop-${date}`}>景點或住宿</label>
+          <label className="label" htmlFor={`stop-${date}`}>行程</label>
           <input id={`stop-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
-          <label className="label mt-2" htmlFor={`time-${date}`}>時間（可空白）</label>
-          <input id={`time-${date}`} className="field" placeholder="09:30" value={time} onChange={(event) => setTime(event.target.value)} />
+          <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
+          <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
+            {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+          </select>
           <p className="label mt-2">分類</p>
           <div className="choice-row">
-            {STOP_CATEGORIES.map((item) => (
+            {PLAN_CATEGORIES.map((item) => (
               <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>{item}</button>
             ))}
           </div>
-          <label className="label mt-2" htmlFor={`note-${date}`}>地址或備註</label>
+          <label className="label mt-2" htmlFor={`note-${date}`}>備註或連結</label>
           <input id={`note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
           {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}
           <button className="btn btn-ink btn-block mt-3" type="submit" disabled={pending}>{pending ? "…" : "加入這天"}</button>
         </form>
       ) : null}
+      {overnight ? <StayBlock date={date} lodging={lodging} onHub={onHub} /> : null}
     </article>
+  );
+}
+
+function StayBlock({
+  date,
+  lodging,
+  onHub,
+}: {
+  date: string;
+  lodging: { id: string; title: string; note: string | null }[];
+  onHub: (next: HubState) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  function begin(item?: { id: string; title: string; note: string | null }) {
+    setEditing(item?.id ?? null);
+    setTitle(item?.title ?? "");
+    setNote(item?.note ?? "");
+    setOpen(true);
+    setError(null);
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      const body = { date, title, note, category: "住宿", time: "" };
+      onHub(await saveHub("/api/hub/stops", editing ? { ...body, id: editing } : body, editing ? "PATCH" : "POST"));
+      setOpen(false);
+      setEditing(null);
+      setTitle("");
+      setNote("");
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "請再試一次");
+    }
+  }
+
+  return (
+    <div className="stay-block" data-testid="stay-block">
+      <div className="stay-row">
+        <p className="stay-kicker">住宿</p>
+        <button type="button" className="chip-btn is-gold" onClick={() => (open ? setOpen(false) : begin())}>{open ? "取消" : "＋ 住宿"}</button>
+      </div>
+      {lodging.length === 0 && !open ? <p className="stay-name">尚未填寫住宿</p> : null}
+      {lodging.map((stop) => {
+        const linked = noteLink(stop.note);
+        return (
+          <div key={stop.id} className="stay-row mt-2">
+            <p className="stay-name">{stop.title}{linked.text ? ` · ${linked.text}` : ""}</p>
+            <div className="stop-actions">
+              {linked.href ? <a className="icon-btn is-gold" href={linked.href} target="_blank" rel="noopener noreferrer" aria-label="開啟連結"><LinkIcon /></a> : null}
+              <button type="button" className="chip-btn is-gold" onClick={() => begin(stop)}>修改</button>
+              <button type="button" className="icon-btn is-gold" aria-label="刪除住宿" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}><TrashIcon /></button>
+            </div>
+          </div>
+        );
+      })}
+      {open ? (
+        <form className="mt-3" onSubmit={(event) => void save(event)}>
+          <label className="label is-light" htmlFor={`stay-${date}`}>住宿名稱</label>
+          <input id={`stay-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
+          <label className="label is-light mt-2" htmlFor={`stay-note-${date}`}>地址、備註或連結</label>
+          <input id={`stay-note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
+          {error ? <p className="mt-2 text-sm font-bold text-[#ffd0c8]">{error}</p> : null}
+          <button className="btn btn-gold btn-block mt-3" type="submit">{editing ? "儲存住宿" : "加入住宿"}</button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+function LinkIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M14 5h5v5M19 5l-9 9" />
+      <path d="M12 6H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-5" />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10Z" />
+      <circle cx="12" cy="11" r="2" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" />
+    </svg>
   );
 }

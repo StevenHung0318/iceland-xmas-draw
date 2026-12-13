@@ -156,7 +156,7 @@ function MemoryCard({ memory, onOpen, onDelete }: { memory: PublicMemory; onOpen
         {memory.members.map((person) => <Avatar key={person.nickname} person={person} size={28} />)}
       </div>
       <p className="mt-2 text-sm text-[#4b5b53]">{memory.members.map((person) => person.nickname).join("、")}{memory.place ? ` · ${memory.place}` : ""} · {when}</p>
-      {onDelete ? <button type="button" className="text-btn" onClick={onDelete}>刪除</button> : null}
+      {onDelete ? <button type="button" className="chip-btn is-danger mt-2" onClick={onDelete}>刪除</button> : null}
     </li>
   );
 }

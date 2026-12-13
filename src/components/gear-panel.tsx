@@ -29,9 +29,24 @@ export function GearPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubStat
     }
   }
 
+  const shared = hub.gearSummary;
+  const personal = unifiedPackingProgress(hub.syncedGear, hub.packing);
+  const meter = mode === "shared"
+    ? { done: shared.ready, total: shared.total, label: "公用已湊齊" }
+    : { done: personal.done, total: personal.total, label: "已打包" };
+  const width = meter.total === 0 ? 0 : Math.round((meter.done / meter.total) * 100);
   return (
     <section className="mt-4" data-testid="hub-gear">
-      <div className="mode-switch" role="tablist" aria-label="裝備">
+      <section className="hub-card pack-head">
+        <div>
+          <p>{meter.label}</p>
+          <strong>{meter.done}<span>/{meter.total}</span></strong>
+        </div>
+        <div className="pack-track" role="progressbar" aria-valuenow={meter.done} aria-valuemin={0} aria-valuemax={meter.total} aria-label="行李進度">
+          <span style={{ width: `${width}%` }} />
+        </div>
+      </section>
+      <div className="mode-switch mt-3" role="tablist" aria-label="行李">
         <button type="button" role="tab" aria-selected={mode === "shared"} className={mode === "shared" ? "is-on" : undefined} onClick={() => setMode("shared")}>
           公用物品
         </button>
@@ -57,7 +72,6 @@ function SharedGear({
   const [filter, setFilter] = useState<GearFilter>("all");
   const [adding, setAdding] = useState(false);
   const summary = hub.gearSummary;
-  const width = summary.total === 0 ? 0 : Math.round((summary.ready / summary.total) * 100);
   const visible = hub.gear.filter((item) => {
     if (filter === "short") return item.status !== "full";
     if (filter === "mine") return item.mine !== null;
@@ -65,17 +79,9 @@ function SharedGear({
   });
 
   return (
-    <div className="mt-4 grid gap-4">
-      <section className="hub-card p-4">
-        <p className="m-0 text-sm font-bold text-[#4b5b53]">已湊齊</p>
-        <p className="gear-score">{summary.ready}<span>/{summary.total}</span></p>
-        <div className="pack-track mt-2" role="progressbar" aria-valuenow={summary.ready} aria-valuemin={0} aria-valuemax={summary.total} aria-label="公用物品進度">
-          <span style={{ width: `${width}%` }} />
-        </div>
-        <p className="mt-2 text-sm font-bold text-[#13221c]">{summary.short === 0 ? "都齊了" : `還缺 ${summary.short} 項`}</p>
-      </section>
+    <div className="mt-3 grid gap-3">
       <button type="button" className="btn btn-gold btn-block" onClick={() => setAdding(true)}>＋ 新增公用物品</button>
-      <div className="filter-row" role="tablist" aria-label="裝備篩選">
+      <div className="filter-row" role="tablist" aria-label="行李篩選">
         <FilterButton on={filter === "all"} onClick={() => setFilter("all")}>全部 {summary.total}</FilterButton>
         <FilterButton on={filter === "short"} onClick={() => setFilter("short")}>還缺 {summary.short}</FilterButton>
         <FilterButton on={filter === "mine"} onClick={() => setFilter("mine")}>我的 {summary.mine}</FilterButton>
@@ -171,7 +177,7 @@ function GearCard({
             </label>
           </div>
         ) : item.maxMine > 0 ? (
-          <button type="button" className="btn btn-ink" disabled={pending} onClick={() => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 1 })}>
+          <button type="button" className="btn btn-ink btn-sm" disabled={pending} onClick={() => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 1 })}>
             我來帶
           </button>
         ) : (
@@ -181,11 +187,11 @@ function GearCard({
       {item.canDelete ? (
         <div className="mt-1">
           {confirm ? (
-            <button type="button" className="text-btn" disabled={pending} onClick={() => void onRun("/api/hub/gear", { id: item.id }, "DELETE")}>
+            <button type="button" className="chip-btn is-danger" disabled={pending} onClick={() => void onRun("/api/hub/gear", { id: item.id }, "DELETE")}>
               確定刪除
             </button>
           ) : (
-            <button type="button" className="text-btn" onClick={() => setConfirm(true)}>刪除</button>
+            <button type="button" className="chip-btn" onClick={() => setConfirm(true)}>刪除</button>
           )}
         </div>
       ) : null}
@@ -284,18 +290,9 @@ function PersonalGear({
   pending: boolean;
   onRun: (path: string, body: unknown, method?: string) => Promise<void>;
 }) {
-  const progress = unifiedPackingProgress(hub.syncedGear, hub.packing);
-  const width = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
-
   return (
-    <div className="mt-4 grid gap-4">
-      <section className="hub-card p-4">
-        <p className="m-0 text-sm font-bold text-[#4b5b53]">只有你看得到</p>
-        <p className="gear-score">{progress.done}<span>/{progress.total}</span></p>
-        <div className="pack-track mt-2" role="progressbar" aria-valuenow={progress.done} aria-valuemin={0} aria-valuemax={progress.total} aria-label="行李進度">
-          <span style={{ width: `${width}%` }} />
-        </div>
-      </section>
+    <div className="mt-3 grid gap-3">
+      <p className="m-0 text-sm font-bold text-[#e7c87e]">只有你看得到</p>
       <section className="hub-card gear-bucket">
         <header className="gear-bucket-head">
           <h3>你要帶的公用物品</h3>
@@ -343,8 +340,8 @@ function PersonalGear({
                     />
                     <span>{item.title}</span>
                   </label>
-                  <button type="button" className="text-btn" disabled={pending} onClick={() => void onRun("/api/hub/packing", { id: item.id }, "DELETE")}>
-                    刪除
+                  <button type="button" className="icon-btn is-danger" aria-label="刪除" disabled={pending} onClick={() => void onRun("/api/hub/packing", { id: item.id }, "DELETE")}>
+                    <TrashIcon />
                   </button>
                 </li>
               ))}
@@ -399,5 +396,13 @@ function AddPersonal({
         <button className="btn btn-ink" type="submit" disabled={pending}>{pending ? "…" : "加入"}</button>
       </div>
     </form>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" />
+    </svg>
   );
 }

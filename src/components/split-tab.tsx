@@ -30,8 +30,8 @@ export function SplitTab() {
       {error ? <p className="mt-3 text-sm text-[#ffd0c8]" role="alert">{error}</p> : null}
       {!hub ? <p className="mt-6 text-sm text-[#e7c87e]">載入中</p> : (
         <>
-          <button type="button" className="btn btn-gold btn-block mt-4" onClick={() => setCreating(true)}>＋ 記一筆</button>
           <Hero hub={hub} onHub={setHub} />
+          <button type="button" className="btn btn-gold btn-block mt-3" onClick={() => setCreating(true)}>＋ 記一筆</button>
           <div className="seg is-two mt-4" role="tablist" aria-label="分帳">
             {([["list", "明細"], ["summary", "結算"]] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={segment === id} className={segment === id ? "is-on" : undefined} onClick={() => setSegment(id)}>{label}</button>
@@ -125,7 +125,9 @@ function ExpenseList({ hub, onEdit, onHub }: { hub: HubState; onEdit: (expense: 
               >
                 {item.settled ? "已結清" : "未結"}
               </button>
-              <button type="button" className="text-btn" onClick={() => void saveHub("/api/hub/expenses", { id: item.id }, "DELETE").then(onHub)}>刪除</button>
+              <button type="button" className="icon-btn is-danger" aria-label="刪除" onClick={() => void saveHub("/api/hub/expenses", { id: item.id }, "DELETE").then(onHub)}>
+              <TrashIcon />
+            </button>
             </div>
           </div>
         </li>
@@ -323,5 +325,13 @@ function ExpenseSheet({
         <button className="btn btn-ink btn-block mt-4" type="submit" disabled={!ready}>儲存這筆花費</button>
       </form>
     </Modal>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" />
+    </svg>
   );
 }
