@@ -45,6 +45,8 @@ export type FlightLeg = {
   arrive: FlightStop;
   carrier: string | null;
   pills: FlightPill[];
+  /** Shown on the route line when this is a connection, not a nonstop. */
+  via?: string;
 };
 
 export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
@@ -93,7 +95,7 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
     ],
   },
   {
-    title: "中段 12/26",
+    title: "中段 12/26 · 芬蘭 → 冰島",
     legs: [
       {
         from: "12/26 15:20",
@@ -120,8 +122,8 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
         depart: { when: "01/04 07:40", code: "KEF", place: "雷克雅維克" },
         arrive: { when: "01/05 15:35 (+1)", code: "TPE", place: "台北 T2" },
         carrier: null,
+        via: "經倫敦轉機",
         pills: [
-          { tone: "info", text: "倫敦轉機" },
           { tone: "warn", text: "領取並重新托運行李" },
         ],
       },

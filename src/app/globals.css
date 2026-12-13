@@ -1705,9 +1705,13 @@ textarea {
 }
 
 .flight-group + .flight-group {
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid #eadfcd;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 2px solid #13221c;
+}
+
+.flight-group.is-hop h3 {
+  color: #13221c;
 }
 
 .flight-group h3 {
@@ -1757,6 +1761,46 @@ textarea {
   color: #8e1515;
   font-size: 18px;
   font-weight: 800;
+}
+
+.flight-via {
+  display: flex;
+  min-width: 108px;
+  max-width: 132px;
+  align-items: center;
+  gap: 4px;
+}
+
+.flight-via-line {
+  flex: 1;
+  height: 0;
+  border-top: 2px dashed #8e1515;
+}
+
+.flight-via-line.is-to {
+  position: relative;
+}
+
+.flight-via-line.is-to::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: -5px;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid #8e1515;
+}
+
+.flight-via-stop {
+  flex: none;
+  border-radius: 999px;
+  background: #13221c;
+  color: #fffaf0;
+  padding: 4px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
 }
 
 .flight-line {

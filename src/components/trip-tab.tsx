@@ -325,7 +325,15 @@ function FlightLegCard({ leg }: { leg: FlightLeg }) {
           <span>{leg.depart.place}</span>
           <time>{leg.depart.when}</time>
         </div>
-        <span className="flight-arrow" aria-hidden="true">→</span>
+        {leg.via ? (
+          <div className="flight-via">
+            <span className="flight-via-line" aria-hidden="true" />
+            <span className="flight-via-stop">{leg.via}</span>
+            <span className="flight-via-line is-to" aria-hidden="true" />
+          </div>
+        ) : (
+          <span className="flight-arrow" aria-hidden="true">→</span>
+        )}
         <div className="flight-end is-arrive">
           <strong>{leg.arrive.code}</strong>
           <span>{leg.arrive.place}</span>
@@ -348,7 +356,7 @@ function FlightBoard({ groups }: { groups: typeof FLIGHT_GROUPS }) {
   return (
     <div className="flight-board">
       {groups.map((group) => (
-        <section key={group.title} className="flight-group">
+        <section key={group.title} className={group.title.startsWith("中段") ? "flight-group is-hop" : "flight-group"}>
           <h3>{group.title}</h3>
           {group.legs.map((leg) => <FlightLegCard key={leg.route} leg={leg} />)}
         </section>
