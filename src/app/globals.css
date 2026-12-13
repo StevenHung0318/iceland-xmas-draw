@@ -1560,48 +1560,97 @@ textarea {
 .amount-hero {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 10px;
   min-height: 84px;
   border: 0;
   border-radius: 18px;
   border-bottom: 1px solid rgba(19, 34, 28, 0.14);
   background: rgba(255, 248, 236, 0.9);
-  padding: 12px 14px;
+  padding: 12px 12px 12px 16px;
 }
 
-.currency-pick {
+.currency-menu {
+  position: relative;
   flex: none;
-  min-width: 7.5rem;
+}
+
+.currency-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: 44px;
-  max-width: 46%;
-  appearance: none;
-  border: 1px solid rgba(19, 34, 28, 0.14);
-  border-radius: 12px;
-  background-color: #fffaf0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%234b5b53' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 12px 8px;
-  color: #13221c;
-  padding: 0 32px 0 12px;
-  font-size: 15px;
+  border: 1px solid rgba(196, 161, 90, 0.55);
+  border-radius: 999px;
+  background: #fffaf0;
+  color: #0f241c;
+  padding: 0 12px 0 14px;
+  font-size: 14px;
   font-weight: 800;
   line-height: 1;
-  color-scheme: light;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.currency-pick:focus {
+.currency-pill svg {
+  color: #6d6458;
+}
+
+.currency-pill.is-open svg {
+  transform: rotate(180deg);
+}
+
+.currency-pill:focus-visible {
   outline: 2px solid #c4a15a;
   outline-offset: 2px;
 }
 
+.currency-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 4;
+  min-width: 168px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid rgba(196, 161, 90, 0.5);
+  border-radius: 16px;
+  background: #fffaf0;
+  box-shadow: 0 12px 28px rgba(15, 36, 28, 0.16);
+}
+
+.currency-list button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #0f241c;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.currency-list button[aria-selected="true"] {
+  background: rgba(231, 200, 126, 0.38);
+}
+
+.currency-list button:focus-visible {
+  outline: 2px solid #c4a15a;
+  outline-offset: 1px;
+}
+
 .amount-hero input {
-  flex: 0 1 auto;
-  width: 1ch;
-  min-width: 1.4ch;
-  max-width: calc(100% - 8.2rem);
+  flex: 1;
+  width: auto;
+  min-width: 0;
   border: 0;
   outline: none;
   background: transparent;

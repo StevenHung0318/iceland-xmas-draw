@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ApiError } from "@/lib/client";
@@ -194,6 +194,88 @@ function Summary({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => voi
   );
 }
 
+const CURRENCY_OPTIONS: { value: Currency; label: string }[] = [
+  { value: "EUR", label: "歐元" },
+  { value: "ISK", label: "冰島克朗" },
+  { value: "TWD", label: "台幣" },
+];
+
+function CurrencyMenu({ value, onChange }: { value: Currency; onChange: (next: Currency) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const label = CURRENCY_OPTIONS.find((item) => item.value === value)?.label ?? "歐元";
+
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+        return;
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const options = [...(root.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? [])];
+      const index = options.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === "ArrowDown" ? Math.min(options.length - 1, Math.max(0, index) + (index < 0 ? 0 : 1)) : Math.max(0, index - 1);
+      options[next]?.focus();
+      event.preventDefault();
+    }
+    function onPointer(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
+
+  return (
+    <div className="currency-menu" ref={root}>
+      <button
+        ref={trigger}
+        type="button"
+        className={open ? "currency-pill is-open" : "currency-pill"}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls="currency-listbox"
+        onClick={() => setOpen((current) => !current)}
+      >
+        {label}
+        <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true">
+          <path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open ? (
+        <ul id="currency-listbox" className="currency-list" role="listbox" aria-label="幣別">
+          {CURRENCY_OPTIONS.map((item) => (
+            <li key={item.value} role="presentation">
+              <button
+                type="button"
+                role="option"
+                aria-selected={item.value === value}
+                onClick={() => {
+                  onChange(item.value);
+                  setOpen(false);
+                  trigger.current?.focus();
+                }}
+              >
+                <span>{item.label}</span>
+                <span aria-hidden="true">{item.value === value ? "✓" : ""}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 function ExpenseSheet({
   hub,
   expense,
@@ -259,25 +341,15 @@ function ExpenseSheet({
     <Modal title="記一筆" onClose={onClose} testId="expense-modal">
       <form className="expense-sheet" onSubmit={(event) => void submit(event)}>
         <div className="amount-hero">
-          <select
-            className="currency-pick"
-            aria-label="幣別"
-            value={currency}
-            onChange={(event) => setCurrency(event.target.value as Currency)}
-          >
-            <option value="EUR">歐元</option>
-            <option value="ISK">冰島克朗</option>
-            <option value="TWD">台幣</option>
-          </select>
           <input
             id="sheet-amount"
             inputMode="decimal"
             aria-label="金額"
             placeholder="0"
             value={amount}
-            style={{ width: `calc(${Math.max(amount.length, 1)}ch + 4px)` }}
             onChange={(event) => setAmount(event.target.value)}
           />
+          <CurrencyMenu value={currency} onChange={setCurrency} />
         </div>
         {currency !== "TWD" && preview !== null ? <p className="mt-2 text-center text-sm font-bold text-[#4b5b53]">約折合 {formatTwd(preview)}</p> : null}
         <label className="label mt-5" htmlFor="sheet-title">項目名稱</label>
