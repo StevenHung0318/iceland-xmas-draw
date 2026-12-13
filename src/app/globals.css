@@ -1994,10 +1994,32 @@ textarea {
   background: #9a3412;
 }
 
+.expense-row {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 12px 16px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.expense-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .expense-title {
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
   color: #13221c;
   font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .expense-title.is-settled {
@@ -2005,26 +2027,71 @@ textarea {
   text-decoration: line-through;
 }
 
+.settled-tag {
+  flex: none;
+  border-radius: 999px;
+  background: rgba(20, 83, 45, 0.1);
+  color: #14532d;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
 .hub-card.is-settled {
   background: #f4efe4;
 }
 
-.settle-toggle {
-  min-height: 36px;
-  border: 1px solid #13221c;
+.sheet-foot {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sheet-delete,
+.sheet-settle {
+  min-height: 44px;
   border-radius: 999px;
-  background: transparent;
-  color: #13221c;
-  padding: 0 12px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   cursor: pointer;
 }
 
-.settle-toggle.is-on {
-  border-color: #14532d;
-  background: #14532d;
-  color: #f3f7e8;
+.sheet-delete {
+  border: 1px solid rgba(154, 52, 18, 0.28);
+  background: transparent;
+  color: #9a3412;
+}
+
+.sheet-settle {
+  border: 1px solid rgba(19, 34, 28, 0.14);
+  background: #fffaf0;
+  color: #13221c;
+}
+
+.sheet-settle.is-on {
+  border-color: rgba(20, 83, 45, 0.28);
+  background: rgba(20, 83, 45, 0.08);
+  color: #14532d;
+}
+
+.transfer-settle {
+  justify-self: end;
+  min-height: 44px;
+  border: 1px solid rgba(19, 34, 28, 0.14);
+  border-radius: 999px;
+  background: #fffaf0;
+  color: #13221c;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.transfer-settle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .gear-score {

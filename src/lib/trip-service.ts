@@ -24,9 +24,9 @@ import type { Draw, Expense, HubState, Memory, Note, Recap, Stop, TripDoc } from
 import { isPreviewMode } from "./keys";
 import { renameMe } from "./service";
 import { getStore } from "./store";
-import { isCurrency } from "./settlement";
+import { canSettleTransfer, isCurrency } from "./settlement";
 import { isExpenseCategory, parseStopCategory, TRIP_DATE_SET } from "./trip-data";
-import { surpriseOpen, tripPhase } from "./trip-phase";
+import { surpriseOpen } from "./trip-phase";
 import type { Participant, RoomDoc } from "./types";
 import { optionalText, requireText, sameName } from "./validate";
 
@@ -400,6 +400,7 @@ export async function postExpense(body: Record<string, unknown>): Promise<HubSta
       const toId = idByName(room, body.to);
       const cents = requireInt(body.cents, 1, 100_000_000, "金額不正確");
       if (fromId === toId) throw new AppError("不能結給自己", 400);
+      if (!canSettleTransfer(person.id, fromId, toId)) throw new AppError("只能結自己的帳", 403);
       trip.settlements.push({ id: randomUUID(), fromId, toId, cents, createdAt: new Date().toISOString() });
       return trip;
     }
@@ -410,12 +411,7 @@ export async function postExpense(body: Record<string, unknown>): Promise<HubSta
       current.settled = body.settled;
       return trip;
     }
-    if (body.op === "settle-trip") {
-      if (!isPreviewMode() && tripPhase(Date.now()).kind !== "done") throw new AppError("旅程結束後才能整趟結清", 400);
-      for (const expense of trip.expenses) expense.settled = true;
-      trip.settlements = [];
-      return trip;
-    }
+    if (body.op === "settle-trip") throw new AppError("無法操作", 400);
     if (trip.expenses.length >= 400) throw new AppError("帳太長了", 400);
     trip.expenses.push(expenseFrom(room, body, new Date().toISOString(), randomUUID()));
     return trip;

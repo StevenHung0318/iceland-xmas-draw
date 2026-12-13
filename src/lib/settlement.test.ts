@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   applySettlements,
+  canSettleTransfer,
   FALLBACK_TWD_PER_UNIT,
   minCashFlow,
   netBalances,
@@ -72,6 +73,12 @@ test("minimum transfers do not route across independent debts", () => {
   const transfers = minCashFlow(balances);
   assert.equal(transfers.length, 3);
   assert.deepEqual(settled(balances, transfers), [0, 0, 0, 0, 0]);
+});
+
+test("only the two people on a transfer can mark it settled", () => {
+  assert.equal(canSettleTransfer("a", "a", "b"), true);
+  assert.equal(canSettleTransfer("b", "a", "b"), true);
+  assert.equal(canSettleTransfer("c", "a", "b"), false);
 });
 
 test("custom shares and a settle-up payment update the nets", () => {

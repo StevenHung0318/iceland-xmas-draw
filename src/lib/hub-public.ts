@@ -4,7 +4,7 @@ import { canDeleteGear, gearBadgeLabel, gearStatus, maxMineQty, mySyncedGear, no
 import type { HubState, PublicGearItem, PublicPerson, Recap, TripDoc } from "./hub-types";
 import { toPublicNotes } from "./privacy";
 import { toPublicRoom } from "./public-room";
-import { applySettlements, expenseShares, minCashFlow, netBalances, toTwdCents, type RateTable } from "./settlement";
+import { applySettlements, canSettleTransfer, expenseShares, minCashFlow, netBalances, toTwdCents, type RateTable } from "./settlement";
 import { EXPENSE_CATEGORIES, parseStopCategory } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { RoomDoc } from "./types";
@@ -122,7 +122,12 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
       meCents: balances.find((row) => row.id === viewerId)?.cents ?? 0,
       items,
       balances: balances.map((row) => ({ nickname: nickname(row.id), cents: row.cents })),
-      transfers: transfers.map((row) => ({ from: nickname(row.from), to: nickname(row.to), cents: row.cents })),
+      transfers: transfers.map((row) => ({
+        from: nickname(row.from),
+        to: nickname(row.to),
+        cents: row.cents,
+        mine: canSettleTransfer(viewerId, row.from, row.to),
+      })),
       categories: EXPENSE_CATEGORIES.map((name) => ({ name, cents: categoryCents.get(name) ?? 0 })).filter((row) => row.cents > 0),
       paid: ids.map((id) => ({ nickname: nickname(id), paid: paid.get(id) ?? 0, share: share.get(id) ?? 0 })),
     },

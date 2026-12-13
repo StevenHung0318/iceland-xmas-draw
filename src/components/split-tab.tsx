@@ -6,7 +6,6 @@ import { Avatar } from "@/components/avatar";
 import { ApiError } from "@/lib/client";
 import type { HubState, PublicExpense, PublicPerson } from "@/lib/hub-types";
 import { formatBalance, formatTwd, type Currency } from "@/lib/settlement";
-import { tripPhase } from "@/lib/trip-phase";
 
 import { Modal } from "./modal";
 import { ProfileButton } from "./profile-button";
@@ -37,7 +36,7 @@ export function SplitTab() {
               <button key={id} type="button" role="tab" aria-selected={segment === id} className={segment === id ? "is-on" : undefined} onClick={() => setSegment(id)}>{label}</button>
             ))}
           </div>
-          {segment === "list" ? <ExpenseList hub={hub} onEdit={setEditing} onHub={setHub} /> : null}
+          {segment === "list" ? <ExpenseList hub={hub} onEdit={setEditing} /> : null}
           {segment === "summary" ? <Summary hub={hub} onHub={setHub} /> : null}
           {creating || editing ? (
             <ExpenseSheet
@@ -101,35 +100,23 @@ function RateChip({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => vo
   );
 }
 
-function ExpenseList({ hub, onEdit, onHub }: { hub: HubState; onEdit: (expense: PublicExpense) => void; onHub: (next: HubState) => void }) {
+function ExpenseList({ hub, onEdit }: { hub: HubState; onEdit: (expense: PublicExpense) => void }) {
   if (hub.expenses.items.length === 0) return <p className="mt-4 text-sm text-[#e7c87e]">還沒有帳</p>;
   return (
     <ul className="mt-3 grid gap-2">
       {hub.expenses.items.map((item) => (
-        <li key={item.id} className={item.settled ? "hub-card is-settled px-4 py-3" : "hub-card px-4 py-3"}>
-          <div className="flex items-start justify-between gap-3">
-            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onEdit(item)}>
-              <p className={item.settled ? "expense-title is-settled" : "expense-title"}>{item.title}</p>
-              <p className="mt-1 flex items-center gap-2 text-sm text-[#4b5b53]">
-                <Avatar person={findPerson(hub, item.payer)} size={22} />
-                {item.payer} 付了 {item.amount} {item.currency}
-              </p>
-              <p className="mt-1 text-sm font-bold text-[#13221c]">{formatTwd(item.twdCents)}</p>
-            </button>
-            <div className="grid justify-items-end gap-2">
-              <button
-                type="button"
-                className={item.settled ? "settle-toggle is-on" : "settle-toggle"}
-                aria-pressed={item.settled}
-                onClick={() => void saveHub("/api/hub/expenses", { op: "toggle-settled", id: item.id, settled: !item.settled }).then(onHub)}
-              >
-                {item.settled ? "已結清" : "未結"}
-              </button>
-              <button type="button" className="icon-btn is-danger" aria-label="刪除" onClick={() => void saveHub("/api/hub/expenses", { id: item.id }, "DELETE").then(onHub)}>
-              <TrashIcon />
-            </button>
-            </div>
-          </div>
+        <li key={item.id} className={item.settled ? "hub-card is-settled" : "hub-card"}>
+          <button type="button" className="expense-row" onClick={() => onEdit(item)}>
+            <span className="expense-head">
+              <span className={item.settled ? "expense-title is-settled" : "expense-title"}>{item.title}</span>
+              {item.settled ? <span className="settled-tag">已結</span> : null}
+            </span>
+            <span className="mt-1 flex items-center gap-2 text-sm text-[#4b5b53]">
+              <Avatar person={findPerson(hub, item.payer)} size={22} />
+              {item.payer} 付了 {item.amount} {item.currency}
+            </span>
+            <span className="mt-1 block text-sm font-bold text-[#13221c]">{formatTwd(item.twdCents)}</span>
+          </button>
         </li>
       ))}
     </ul>
@@ -137,9 +124,8 @@ function ExpenseList({ hub, onEdit, onHub }: { hub: HubState; onEdit: (expense: 
 }
 
 function Summary({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
-  const ended = hub.preview || tripPhase(Date.now()).kind === "done";
   const [error, setError] = useState<string | null>(null);
-  const open = hub.expenses.items.some((item) => !item.settled);
+  const [pending, setPending] = useState<string | null>(null);
   return (
     <div className="mt-3 grid gap-3">
       <section className="hub-card p-4">
@@ -148,36 +134,47 @@ function Summary({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => voi
           <p className="mt-3 text-sm font-bold text-[#14532d]">目前不用轉帳</p>
         ) : (
           <ul className="mt-3 grid gap-3">
-            {hub.expenses.transfers.map((transfer) => (
-              <li key={`${transfer.from}-${transfer.to}-${transfer.cents}`} className="flex items-center gap-2 font-bold text-[#13221c]">
-                <Avatar person={findPerson(hub, transfer.from)} size={36} />
-                <span className="text-sm">{transfer.from}</span>
-                <span aria-hidden="true">→</span>
-                <Avatar person={findPerson(hub, transfer.to)} size={36} />
-                <span className="text-sm">{transfer.to}</span>
-                <span className="ml-auto">{formatTwd(transfer.cents)}</span>
-              </li>
-            ))}
+            {hub.expenses.transfers.map((transfer, index) => {
+              const key = `${transfer.from}-${transfer.to}-${transfer.cents}-${index}`;
+              return (
+                <li key={key} className="grid gap-2">
+                  <div className="flex items-center gap-2 font-bold text-[#13221c]">
+                    <Avatar person={findPerson(hub, transfer.from)} size={36} />
+                    <span className="text-sm">{transfer.from}</span>
+                    <span aria-hidden="true">→</span>
+                    <Avatar person={findPerson(hub, transfer.to)} size={36} />
+                    <span className="min-w-0 text-sm">{transfer.to}</span>
+                    <span className="ml-auto shrink-0 text-sm">{formatTwd(transfer.cents)}</span>
+                  </div>
+                  {transfer.mine ? (
+                    <button
+                      type="button"
+                      className="transfer-settle"
+                      disabled={pending === key}
+                      onClick={() => {
+                        setError(null);
+                        setPending(key);
+                        void saveHub("/api/hub/expenses", {
+                          op: "settle",
+                          from: transfer.from,
+                          to: transfer.to,
+                          cents: transfer.cents,
+                        }, "POST")
+                          .then(onHub)
+                          .catch((caught: unknown) => {
+                            setError(caught instanceof ApiError ? caught.message : "請再試一次");
+                          })
+                          .finally(() => setPending(null));
+                      }}
+                    >
+                      標記已結清
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
-        {open ? (
-          <>
-            <button
-              type="button"
-              className="btn btn-ink btn-block mt-4"
-              disabled={!ended}
-              onClick={() => {
-                setError(null);
-                void saveHub("/api/hub/expenses", { op: "settle-trip" }).then(onHub).catch((caught: unknown) => {
-                  setError(caught instanceof ApiError ? caught.message : "請再試一次");
-                });
-              }}
-            >
-              整趟結清
-            </button>
-            {!ended ? <p className="mt-2 text-center text-sm font-bold text-[#4b5b53]">旅程結束後才能按</p> : null}
-          </>
-        ) : null}
         {error ? <p className="mt-2 text-sm font-bold text-[#9a3412]">{error}</p> : null}
       </section>
       <section className="hub-card p-4">
@@ -333,26 +330,28 @@ function ExpenseSheet({
             </p>
           </div>
         ) : null}
-        {expense ? (
-          <button
-            type="button"
-            className="btn btn-line btn-block mt-4"
-            onClick={() => void saveHub("/api/hub/expenses", { op: "toggle-settled", id: expense.id, settled: !expense.settled }).then(onHub)}
-          >
-            {expense.settled ? "改回未結" : "這筆已結清"}
-          </button>
-        ) : null}
         {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}
         <button className="btn btn-ink btn-block mt-4" type="submit" disabled={!ready}>儲存這筆花費</button>
+        {expense ? (
+          <div className="sheet-foot">
+            <button
+              type="button"
+              className="sheet-delete"
+              onClick={() => void saveHub("/api/hub/expenses", { id: expense.id }, "DELETE").then(onHub)}
+            >
+              刪除這筆
+            </button>
+            <button
+              type="button"
+              className={expense.settled ? "sheet-settle is-on" : "sheet-settle"}
+              onClick={() => void saveHub("/api/hub/expenses", { op: "toggle-settled", id: expense.id, settled: !expense.settled }).then(onHub)}
+            >
+              {expense.settled ? "改回未結" : "標記為已結"}
+            </button>
+          </div>
+        ) : null}
       </form>
     </Modal>
   );
 }
 
-function TrashIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" />
-    </svg>
-  );
-}

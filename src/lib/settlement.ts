@@ -23,6 +23,11 @@ export type ShareExpense = {
 
 export type SettlementPay = { fromId: string; toId: string; cents: number };
 
+/** A person can record a payoff only when they are one of the two sides. */
+export function canSettleTransfer(viewerId: string, fromId: string, toId: string): boolean {
+  return viewerId === fromId || viewerId === toId;
+}
+
 export type Balance = { id: string; cents: number };
 export type Transfer = { from: string; to: string; cents: number };
 

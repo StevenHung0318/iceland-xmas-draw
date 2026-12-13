@@ -95,7 +95,7 @@ export type HubState = {
     meCents: number;
     items: PublicExpense[];
     balances: { nickname: string; cents: number }[];
-    transfers: { from: string; to: string; cents: number }[];
+    transfers: { from: string; to: string; cents: number; mine: boolean }[];
     categories: { name: string; cents: number }[];
     paid: { nickname: string; paid: number; share: number }[];
   };
