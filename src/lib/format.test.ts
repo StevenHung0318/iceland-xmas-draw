@@ -16,7 +16,9 @@ test("the flight home shows the London stop on the route", () => {
   const hop = FLIGHT_GROUPS.find((group) => group.title.startsWith("中段"));
   assert.equal(home?.legs[0]?.via, "經倫敦轉機");
   assert.equal(home?.legs[0]?.pills.some((pill) => pill.text === "領取並重新托運行李"), true);
+  assert.equal(FLIGHT_GROUPS[0]?.title, "去程 12/20–12/21 · 臺灣 → 芬蘭");
   assert.equal(hop?.title, "中段 12/26 · 芬蘭 → 冰島");
+  assert.equal(home?.title, "回程 2027/01/04 · 冰島 → 臺灣");
   assert.equal(FLIGHT_GROUPS[0]?.legs.every((leg) => !leg.via), true);
 });
 

@@ -51,7 +51,7 @@ export type FlightLeg = {
 
 export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
   {
-    title: "去程 12/20–12/21",
+    title: "去程 12/20–12/21 · 臺灣 → 芬蘭",
     legs: [
       {
         from: "12/20 23:00",
@@ -111,7 +111,7 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
     ],
   },
   {
-    title: "回程 2027/01/04",
+    title: "回程 2027/01/04 · 冰島 → 臺灣",
     legs: [
       {
         from: "01/04 07:40",
