@@ -3244,13 +3244,30 @@ button.transfer-row:active {
   }
 }
 
-/* Home-screen PWA only. A browser tab keeps env() at 0 here so the layout does not grow a notch gap. */
+/* Home-screen PWA only. A browser tab does not match this, so its layout stays put.
+   Top inset goes on the scrolling content, not on body: body padding shifts the
+   fixed-position viewport on iOS and lifts the tab bar off the screen. */
 @media (display-mode: standalone) {
+  html,
   body {
+    overflow-x: clip;
+    padding-bottom: 0;
+  }
+
+  body {
+    padding-top: 0;
+  }
+
+  .gate {
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+
+  .has-tabs {
     padding-top: env(safe-area-inset-top, 0px);
   }
 
   .preview-bar {
+    margin-top: calc(8px + env(safe-area-inset-top, 0px));
     top: calc(env(safe-area-inset-top, 0px) + 8px);
   }
 
@@ -3266,6 +3283,15 @@ button.transfer-row:active {
     bottom: calc(132px + env(safe-area-inset-bottom, 0px));
   }
 
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   .lightbox {
     padding-top: calc(24px + env(safe-area-inset-top, 0px));
     padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
@@ -3279,9 +3305,5 @@ button.transfer-row:active {
   .currency-list {
     max-height: min(240px, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 140px));
     overflow: auto;
-  }
-
-  .tabbar {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
