@@ -1,3 +1,5 @@
+import { emptyForecast, forecastFromMeteo, type MeteoSlice, type PlaceForecast } from "./weather";
+
 export type RoadLevel = "green" | "amber" | "red";
 
 export type RoadReading = {
@@ -39,6 +41,7 @@ export type LiveReport = {
   /** Kp used for tonight's chance. Shown only in the aurora detail. */
   kp: number | null;
   places: PlaceLive[];
+  forecasts: PlaceForecast[];
   roads: Array<RoadCard & { id: string }>;
 };
 
@@ -216,6 +219,7 @@ export function fallbackLive(): LiveReport {
     offline: true,
     updatedAt: new Date().toISOString(),
     kp: null,
+    forecasts: CORRIDORS.map((place) => emptyForecast(place.id)),
     places: CORRIDORS.map((place) => ({
       id: place.id,
       name: place.name,
@@ -242,15 +246,13 @@ async function readJson(url: string): Promise<unknown> {
   return response.json();
 }
 
-type Meteo = {
-  current?: {
-    temperature_2m?: number;
+type Meteo = MeteoSlice & {
+  current?: MeteoSlice["current"] & {
     wind_gusts_10m?: number;
     snowfall?: number;
-    precipitation?: number;
     visibility?: number;
   };
-  hourly?: { time?: string[]; cloud_cover?: Array<number | null> };
+  hourly?: MeteoSlice["hourly"] & { cloud_cover?: Array<number | null> };
 };
 
 /** Celsius is explicit. Open-Meteo's default wind unit is km/h and would turn every road red. */
@@ -258,8 +260,9 @@ export function openMeteoParams(): URLSearchParams {
   return new URLSearchParams({
     latitude: CORRIDORS.map((place) => place.latitude).join(","),
     longitude: CORRIDORS.map((place) => place.longitude).join(","),
-    current: "temperature_2m,wind_gusts_10m,snowfall,precipitation,visibility",
-    hourly: "cloud_cover",
+    current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,snowfall,precipitation,visibility",
+    hourly: "temperature_2m,weather_code,precipitation_probability,cloud_cover",
+    daily: "temperature_2m_max,temperature_2m_min,sunrise,sunset",
     timezone: "auto",
     forecast_days: "2",
     temperature_unit: "celsius",
@@ -314,12 +317,14 @@ export async function getLiveReport(now = Date.now()): Promise<LiveReport> {
       const view = viewingChance(solar, cloud);
       return { id: place.id, name: place.name, cloud, percent: view.percent, advice: view.advice, sky: view.sky };
     });
+    const forecasts = CORRIDORS.map((place, index) => forecastFromMeteo(place.id, meteo[index], now));
     const report: LiveReport = {
       stale: false,
       offline: false,
       updatedAt: new Date(now).toISOString(),
       kp: solar,
       places,
+      forecasts,
       roads,
     };
     cache = { at: now, data: report };

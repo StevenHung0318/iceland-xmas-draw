@@ -30,6 +30,7 @@ export function SplitTab() {
       {error ? <p className="mt-3 text-sm text-[#ffd0c8]" role="alert">{error}</p> : null}
       {!hub ? <p className="mt-6 text-sm text-[#e7c87e]">載入中</p> : (
         <>
+          <button type="button" className="btn btn-gold btn-block mt-4" onClick={() => setCreating(true)}>＋ 記一筆</button>
           <Hero hub={hub} onHub={setHub} />
           <div className="seg is-two mt-4" role="tablist" aria-label="分帳">
             {([["list", "明細"], ["summary", "結算"]] as const).map(([id, label]) => (
@@ -38,7 +39,6 @@ export function SplitTab() {
           </div>
           {segment === "list" ? <ExpenseList hub={hub} onEdit={setEditing} onHub={setHub} /> : null}
           {segment === "summary" ? <Summary hub={hub} onHub={setHub} /> : null}
-          <button type="button" className="btn btn-gold btn-block mt-4" onClick={() => setCreating(true)}>＋ 記一筆</button>
           {creating || editing ? (
             <ExpenseSheet
               hub={hub}

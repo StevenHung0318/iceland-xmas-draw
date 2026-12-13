@@ -6,8 +6,9 @@ import { ApiError } from "@/lib/client";
 import { formatCelsius } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
 import { auroraDetail, type LiveReport } from "@/lib/live";
-import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, STOP_CATEGORIES, uniqueTripDates, type FlightLeg, type StopCategory } from "@/lib/trip-data";
-import { initialTripDate, tripFocus, tripPhase, type TripFocus } from "@/lib/trip-phase";
+import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, sleepsOvernight, STOP_CATEGORIES, uniqueTripDates, type FlightLeg, type StopCategory } from "@/lib/trip-data";
+import { flightCountdown, flightDeck, initialTripDate, tripFocus, type FlightTab, type TripFocus } from "@/lib/trip-phase";
+import { skyKind, type PlaceForecast } from "@/lib/weather";
 import { ProfileButton } from "./profile-button";
 
 import { GearPanel } from "./gear-panel";
@@ -57,7 +58,9 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
     date: stop.date,
     text: `${stop.title} ${stop.note ?? ""}`,
   })));
-  if (focus.kind === "home") {
+  const clock = now ?? Date.parse("2026-12-13T04:00:00.000Z");
+  const deck = flightDeck(clock);
+  if (focus.kind === "home" && deck.mode === "done") {
     return (
       <section className="hub-card mt-4 p-4">
         <h2 className="m-0 font-serif text-2xl text-[#13221c]">回來了</h2>
@@ -70,46 +73,10 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
   }
   return (
     <>
-      {focus.kind === "pretrip" || focus.kind === "enroute" ? <Countdown /> : null}
-      {focus.flight === "mid" || focus.flight === "return" ? <FlightSpotlight mode={focus.flight} /> : null}
-      {focus.kind !== "return" ? <AuroraCard focus={focus} /> : null}
-      <RoadFocus focus={focus} />
-      {focus.flight === "summary" || focus.flight === "quiet" ? <Flights quiet={focus.flight === "quiet"} /> : null}
+      <FlightDeck now={clock} />
       <DaySwitcher hub={hub} onHub={onHub} now={now} />
+      <LiveBand focus={focus} />
     </>
-  );
-}
-
-function Countdown() {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  const phase = now === null ? null : tripPhase(now);
-  if (phase?.kind === "traveling") {
-    return <section className="hub-card mt-4 p-4"><h2 className="m-0 font-serif text-2xl text-[#13221c]">旅程第 {phase.day} 天</h2></section>;
-  }
-  if (phase?.kind === "done") {
-    return <section className="hub-card mt-4 p-4"><h2 className="m-0 font-serif text-2xl text-[#13221c]">北歐之旅圓滿完成</h2></section>;
-  }
-  const parts = phase?.kind === "countdown"
-    ? [["天", phase.days], ["時", phase.hours], ["分", phase.minutes], ["秒", phase.seconds]]
-    : [["天", 0], ["時", 0], ["分", 0], ["秒", 0]];
-  return (
-    <section className="hub-card mt-4 p-4" data-testid="countdown">
-      <p className="m-0 text-sm font-bold text-[#4b5b53]">距離桃園起飛 → 羅瓦涅米</p>
-      <div className="count-row mt-3">
-        {parts.map(([label, value]) => (
-          <div key={label} className="count-card">
-            <strong>{String(value).padStart(2, "0")}</strong>
-            <span>{label}</span>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -137,37 +104,145 @@ function useLive() {
   return report;
 }
 
-function AuroraCard({ focus }: { focus: TripFocus }) {
+function LiveBand({ focus }: { focus: TripFocus }) {
   const report = useLive();
+  return (
+    <>
+      <h2 className="band-label">天氣與極光</h2>
+      <WeatherCard focus={focus} report={report} />
+      <AuroraCard focus={focus} report={report} />
+      <h2 className="band-label is-quiet">路況</h2>
+      <RoadFocus focus={focus} report={report} />
+    </>
+  );
+}
+
+function WeatherCard({ focus, report }: { focus: TripFocus; report: LiveReport | null }) {
+  const [open, setOpen] = useState(false);
+  const forecast = report?.forecasts.find((item) => item.id === focus.placeId);
+  if (!report) return <p className="text-sm text-[#e7c87e]">天氣讀取中</p>;
+  if (!forecast || forecast.tempC === null) {
+    return <section className="hub-card p-4 text-sm font-bold text-[#4b5b53]">天氣暫時沒有</section>;
+  }
+  return (
+    <section className="hub-card p-4" data-testid="live-weather">
+      <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel.replace(" · 今晚極光", "")}</p>
+      <div className="wx-now">
+        <p className="wx-temp">{formatCelsius(forecast.tempC)}</p>
+        <div>
+          <SkyIcon code={forecast.code} />
+          <p>{forecast.condition}</p>
+        </div>
+      </div>
+      <p className="wx-range">
+        {forecast.highC === null ? "" : `最高 ${formatCelsius(forecast.highC)}`}
+        {forecast.highC !== null && forecast.lowC !== null ? " · " : ""}
+        {forecast.lowC === null ? "" : `最低 ${formatCelsius(forecast.lowC)}`}
+      </p>
+      {forecast.hours.length > 0 ? (
+        <div className="hour-strip" aria-label="逐時天氣">
+          {forecast.hours.map((hour, index) => (
+            <div key={`${hour.label}-${index}`} className="hour-cell">
+              <span>{hour.label}</span>
+              <SkyIcon code={hour.code} />
+              <strong>{hour.tempC === null ? "—" : formatCelsius(hour.tempC)}</strong>
+              {hour.pop !== null && hour.pop >= 15 ? <em>{hour.pop}%</em> : <em />}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <button type="button" className="wx-more" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {open ? "收合" : "詳細"}
+      </button>
+      {open ? <WeatherDetail forecast={forecast} /> : null}
+    </section>
+  );
+}
+
+function WeatherDetail({ forecast }: { forecast: PlaceForecast }) {
+  const rows = [
+    ["體感", forecast.feelsC === null ? "—" : formatCelsius(forecast.feelsC)],
+    ["風速", forecast.wind === null ? "—" : `${forecast.wind} m/s`],
+    ["降水", forecast.precipMm === null ? "—" : `${forecast.precipMm} mm`],
+    ["日出", forecast.sunrise ?? "—"],
+    ["日落", forecast.sunset ?? "—"],
+  ];
+  return (
+    <dl className="wx-detail">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function SkyIcon({ code }: { code: number | null }) {
+  const kind = skyKind(code);
+  const common = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, "aria-hidden": true as const };
+  if (kind === "clear") {
+    return <svg {...common}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19" /></svg>;
+  }
+  if (kind === "rain" || kind === "storm") {
+    return <svg {...common}><path d="M7 15a5 5 0 1 1 1-9 6 6 0 0 1 11 2 4 4 0 0 1 0 8H8" /><path d="M8 19v2M12 19v2M16 19v2" /></svg>;
+  }
+  if (kind === "snow") {
+    return <svg {...common}><path d="M12 3v18M5 7l14 10M19 7 5 17" /></svg>;
+  }
+  if (kind === "fog") {
+    return <svg {...common}><path d="M4 9h16M4 13h16M6 17h12" /></svg>;
+  }
+  return <svg {...common}><path d="M7 16a5 5 0 1 1 1-9 6 6 0 0 1 11 2 4 4 0 0 1-1 8H8" /></svg>;
+}
+
+function AuroraCard({ focus, report }: { focus: TripFocus; report: LiveReport | null }) {
   const [open, setOpen] = useState(false);
   const place = report?.places.find((item) => item.id === focus.placeId);
   const detail = auroraDetail(report?.kp ?? null, place?.cloud ?? null);
   const percent = place?.percent === null || place?.percent === undefined ? "—" : `${place.percent}%`;
+  const kpValue = report?.kp === null || report?.kp === undefined ? "尚無" : report.kp.toFixed(1);
+  const cloudValue = place?.cloud === null || place?.cloud === undefined ? "尚無" : `${Math.round(place.cloud)}%`;
   return (
     <section className="hub-card mt-3 p-4" data-testid="live-aurora">
       <div className="flex items-start justify-between gap-3">
         <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel}</p>
-        <button type="button" className="info-btn" aria-expanded={open} aria-label="極光計算" onClick={() => setOpen((value) => !value)}>i</button>
+        <button type="button" className="info-btn" aria-expanded={open} aria-label="極光計算" onClick={() => setOpen(true)}>i</button>
       </div>
       <p className="chance">{percent}</p>
       <p className="m-0 text-sm font-bold text-[#13221c]">看到極光機率</p>
       {open ? (
-        <div className="info-pop" role="note">
-          <p>{detail.kp}</p>
-          <p>{detail.cloud}</p>
-          <p>{detail.note}</p>
-        </div>
+        <>
+          <button type="button" className="aurora-scrim" aria-label="關閉" onClick={() => setOpen(false)} />
+          <div className="aurora-pop" role="dialog" aria-modal="true" aria-labelledby="aurora-title">
+            <header>
+              <h3 id="aurora-title">今晚極光</h3>
+              <button type="button" aria-label="關閉說明" onClick={() => setOpen(false)}>✕</button>
+            </header>
+            <dl>
+              <div className="aurora-row">
+                <dt>NOAA Kp</dt>
+                <dd>{kpValue}</dd>
+              </div>
+              <div className="aurora-row">
+                <dt>雲量</dt>
+                <dd>{cloudValue}</dd>
+              </div>
+            </dl>
+            <p className="aurora-note">{detail.note}</p>
+          </div>
+        </>
       ) : null}
     </section>
   );
 }
 
-function RoadFocus({ focus }: { focus: TripFocus }) {
-  const report = useLive();
+function RoadFocus({ focus, report }: { focus: TripFocus; report: LiveReport | null }) {
   const roads = report?.roads ?? [];
   const primary = roads.find((road) => road.id === focus.placeId) ?? roads[0];
   return (
-    <section className="mt-3" data-testid="live-roads">
+    <section data-testid="live-roads">
       {primary ? <RoadCard road={primary} /> : <p className="text-sm text-[#e7c87e]">路況讀取中</p>}
     </section>
   );
@@ -227,26 +302,71 @@ function FlightBoard({ groups }: { groups: typeof FLIGHT_GROUPS }) {
   );
 }
 
-function FlightSpotlight({ mode }: { mode: "mid" | "return" }) {
-  const group = FLIGHT_GROUPS.find((item) => (mode === "mid" ? item.title.startsWith("中段") : item.title.startsWith("回程")));
-  if (!group) return null;
+function FlightDeck({ now }: { now: number }) {
+  const auto = flightDeck(now);
+  const [pin, setPin] = useState<{ mode: typeof auto.mode; open: boolean } | null>(null);
+  const [tab, setTab] = useState<FlightTab | null>(null);
+  const [mid, setMid] = useState(false);
+  const pinned = pin?.mode === auto.mode ? pin : null;
+  const open = pinned ? pinned.open : auto.mode === "outbound" || auto.mode === "return";
+  const active = pinned || pin === null ? (tab ?? auto.tab) : auto.tab;
+  if (auto.mode === "done") return null;
+  const outbound = FLIGHT_GROUPS.find((group) => group.title.startsWith("去程"));
+  const hop = FLIGHT_GROUPS.find((group) => group.title.startsWith("中段"));
+  const inbound = FLIGHT_GROUPS.find((group) => group.title.startsWith("回程"));
+  const shown = active === "back" ? inbound : outbound;
+  if (!open) {
+    return (
+      <button type="button" className="flight-bar mt-4" data-testid="flight-deck" aria-expanded={false} onClick={() => setPin({ mode: auto.mode, open: true })}>
+        <span>航班</span>
+        <span>展開</span>
+      </button>
+    );
+  }
   return (
-    <section className="hub-card mt-3 p-4">
-      <FlightBoard groups={[group]} />
+    <section className="hub-card mt-4 p-4" data-testid="flight-deck">
+      <CountdownBlock now={now} />
+      <div className="mini-tabs mt-3" role="tablist" aria-label="航班">
+        {([["out", "去程"], ["back", "回程"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={active === id} className={active === id ? "is-on" : undefined} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+      {shown ? <div className="mt-3"><FlightBoard groups={[shown]} /></div> : null}
+      {hop ? (
+        <div className="mt-3">
+          <button type="button" className="wx-more" aria-expanded={mid} onClick={() => setMid((value) => !value)}>
+            {mid ? "收合中段" : "中段 12/26 赫爾辛基 → 雷克雅維克"}
+          </button>
+          {mid ? <div className="mt-2"><FlightBoard groups={[hop]} /></div> : null}
+        </div>
+      ) : null}
+      <button type="button" className="wx-more" onClick={() => setPin({ mode: auto.mode, open: false })}>收合</button>
     </section>
   );
 }
 
-function Flights({ quiet }: { quiet: boolean }) {
-  const [open, setOpen] = useState(false);
+function CountdownBlock({ now }: { now: number }) {
+  const countdown = flightCountdown(now);
+  if (!countdown) return null;
+  const seconds = Math.max(0, Math.floor((countdown.target - now) / 1000));
+  const parts = [
+    ["天", Math.floor(seconds / 86_400)],
+    ["時", Math.floor((seconds % 86_400) / 3600)],
+    ["分", Math.floor((seconds % 3600) / 60)],
+    ["秒", seconds % 60],
+  ];
   return (
-    <section className="hub-card mt-3 px-4 py-3">
-      <button type="button" className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <span className="text-sm font-bold text-[#13221c]">{quiet ? "航班" : "12/20 23:00 桃園出發"}</span>
-        <span className="text-sm font-bold text-[#4b5b53]">{open ? "收合" : "展開"}</span>
-      </button>
-      {open ? <div className="mt-3"><FlightBoard groups={FLIGHT_GROUPS} /></div> : null}
-    </section>
+    <div data-testid="countdown">
+      <p className="m-0 text-sm font-bold text-[#4b5b53]">{countdown.label}</p>
+      <div className="count-row mt-3">
+        {parts.map(([label, value]) => (
+          <div key={label} className="count-card">
+            <strong>{String(value).padStart(2, "0")}</strong>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -316,6 +436,9 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const stops = hub?.stops.filter((stop) => stop.date === date) ?? [];
+  const lodging = stops.filter((stop) => stop.category === "住宿");
+  const plans = stops.filter((stop) => stop.category !== "住宿");
+  const overnight = sleepsOvernight(date);
 
   async function add(event: React.FormEvent) {
     event.preventDefault();
@@ -344,9 +467,20 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
         </h3>
         <button type="button" className="text-btn" onClick={() => setOpen((value) => !value)}>{open ? "取消" : "新增"}</button>
       </div>
-      {stops.length === 0 ? <p className="mt-1 text-sm text-[#4b5b53]">尚未安排</p> : null}
+      {overnight ? (
+        <div className="stay-block" data-testid="stay-block">
+          <p className="stay-kicker">住宿</p>
+          {lodging.length === 0 ? <p className="stay-name">尚未填寫住宿</p> : lodging.map((stop) => (
+            <div key={stop.id} className="stay-row">
+              <p className="stay-name">{stop.title}{stop.note ? ` · ${stop.note}` : ""}</p>
+              <button type="button" className="text-btn is-gold" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}>刪除</button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {plans.length === 0 && !overnight ? <p className="mt-1 text-sm text-[#4b5b53]">尚未安排</p> : null}
       <ul className="mt-2 grid gap-2">
-        {stops.map((stop) => (
+        {plans.map((stop) => (
           <li key={stop.id} className="rounded-xl bg-[#fffaf0] px-3 py-2 ring-1 ring-[#eadfcd]">
             <p className="m-0 font-bold text-[#13221c]">
               <span className={`stop-tag is-${stop.category}`}>{stop.category}</span>

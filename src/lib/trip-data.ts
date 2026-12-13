@@ -163,3 +163,12 @@ export function daySectionTitle(date: string): string {
   if (date === HINGE_DATE) return "轉場";
   return ITINERARY.find((section) => section.dates.includes(date))?.title ?? "";
 }
+
+/**
+ * Nights spent on the ground.
+ * 12/20 is the red-eye out of Taipei, 1/4 is the red-eye home, and 1/5 is arrival day.
+ * 12/26 still sleeps in Iceland after the afternoon hop.
+ */
+export function sleepsOvernight(date: string): boolean {
+  return date >= "2026-12-21" && date <= "2027-01-03";
+}

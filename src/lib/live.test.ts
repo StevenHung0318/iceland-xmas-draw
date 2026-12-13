@@ -66,6 +66,9 @@ test("temperatures are requested and labeled in Celsius", () => {
   const params = openMeteoParams();
   assert.equal(params.get("temperature_unit"), "celsius");
   assert.equal(params.get("wind_speed_unit"), "ms");
+  assert.equal(params.get("hourly")?.includes("temperature_2m"), true);
+  assert.equal(params.get("hourly")?.includes("precipitation_probability"), true);
+  assert.equal(params.get("daily")?.includes("temperature_2m_max"), true);
   assert.equal(params.get("temperature_unit")?.includes("fahrenheit"), false);
   assert.equal(formatCelsius(-11), "-11°C");
   assert.equal(formatCelsius(0.4), "0°C");

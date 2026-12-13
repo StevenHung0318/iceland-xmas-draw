@@ -328,22 +328,27 @@ function WheelPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => 
 }
 
 function CapsuleDraw({ people, phase, winner, topic }: { people: PublicPerson[]; phase: "idle" | "shake" | "reveal"; winner: PublicPerson | null; topic: string }) {
-  const capsules = people.length > 0 ? people : [{ nickname: "?", initial: "?", color: "#14532d", avatar: null }];
+  const flakes = [8, 18, 30, 44, 57, 68, 80, 91];
   return (
-    <div className={`capsule-stage is-${phase}`} data-testid="capsule-draw" aria-live="polite">
+    <div className={`nordic-sky is-${phase}`} data-testid="capsule-draw" aria-live="polite" aria-label={people.length > 0 ? `${people.length} 人抽籤` : "抽籤"}>
+      <span className="aurora-band is-a" aria-hidden="true" />
+      <span className="aurora-band is-b" aria-hidden="true" />
+      <span className="aurora-band is-c" aria-hidden="true" />
+      {flakes.map((left, index) => (
+        <i key={left} className="flake" style={{ left: `${left}%`, animationDelay: `${index * 0.35}s`, animationDuration: `${7 + (index % 3)}s` }} />
+      ))}
       {phase === "reveal" && winner ? (
-        <div className="capsule-reveal" data-testid="wheel-winner">
-          <span className="capsule-shell is-open" aria-hidden="true" />
+        <div className="gift-reveal" data-testid="wheel-winner">
+          <span className="gift-burst" aria-hidden="true" />
           <Avatar person={winner} size={72} />
           <p>{topic}</p>
           <strong>{winner.nickname}</strong>
-          <Confetti />
         </div>
       ) : (
-        <div className="capsule-row">
-          {capsules.map((person, index) => (
-            <span key={person.nickname} className="capsule-shell" style={{ animationDelay: `${index * 0.08}s` }} />
-          ))}
+        <div className="gift" aria-hidden="true">
+          <span className="gift-lid" />
+          <span className="gift-bow" />
+          <span className="gift-body" />
         </div>
       )}
     </div>

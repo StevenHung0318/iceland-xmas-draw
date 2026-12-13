@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { daySectionTitle, uniqueTripDates } from "./trip-data";
-import { initialTripDate, surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
+import { daySectionTitle, sleepsOvernight, uniqueTripDates } from "./trip-data";
+import { flightDeck, initialTripDate, OUTBOUND_ARRIVAL_AT, RETURN_ARRIVAL_AT, RETURN_OPEN_AT, surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
 
 test("countdown runs until 2026-12-20 23:00 Taipei", () => {
   const phase = tripPhase(Date.parse("2026-12-20T14:59:00.000Z"));
@@ -49,6 +49,30 @@ test("the day switcher has 17 unique days and starts on day 1 before departure",
   assert.equal(daySectionTitle("2026-12-30"), "冰島段");
   assert.equal(initialTripDate(Date.parse("2026-12-13T04:00:00.000Z")), "2026-12-20");
   assert.equal(initialTripDate(Date.parse("2026-12-22T04:00:00.000Z")), "2026-12-22");
+});
+
+test("the flight card stays open outbound, collapses mid-trip, and reopens before the flight home", () => {
+  assert.equal(flightDeck(Date.parse("2026-12-13T04:00:00.000Z")).mode, "outbound");
+  assert.equal(flightDeck(Date.parse("2026-12-13T04:00:00.000Z")).tab, "out");
+  assert.equal(flightDeck(OUTBOUND_ARRIVAL_AT - 1).mode, "outbound");
+  assert.equal(flightDeck(OUTBOUND_ARRIVAL_AT).mode, "collapsed");
+  assert.equal(flightDeck(Date.parse("2026-12-28T12:00:00.000Z")).mode, "collapsed");
+  assert.equal(flightDeck(RETURN_OPEN_AT - 1).mode, "collapsed");
+  assert.equal(flightDeck(RETURN_OPEN_AT).mode, "return");
+  assert.equal(flightDeck(RETURN_OPEN_AT).tab, "back");
+  assert.equal(flightDeck(Date.parse("2027-01-04T08:00:00.000Z")).mode, "return");
+  assert.equal(flightDeck(RETURN_ARRIVAL_AT).mode, "done");
+});
+
+test("only nights on the ground get an accommodation block", () => {
+  assert.equal(sleepsOvernight("2026-12-20"), false);
+  assert.equal(sleepsOvernight("2026-12-21"), true);
+  assert.equal(sleepsOvernight("2026-12-26"), true);
+  assert.equal(sleepsOvernight("2027-01-03"), true);
+  assert.equal(sleepsOvernight("2027-01-04"), false);
+  assert.equal(sleepsOvernight("2027-01-05"), false);
+  const nights = uniqueTripDates().filter((date) => sleepsOvernight(date));
+  assert.equal(nights.length, 14);
 });
 
 test("letters and the recap stay hidden until the finale, except in preview", () => {

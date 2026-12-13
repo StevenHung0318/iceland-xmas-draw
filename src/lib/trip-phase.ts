@@ -1,6 +1,37 @@
 import { uniqueTripDates } from "./trip-data";
 
 const DEPARTURE_AT = Date.parse("2026-12-20T15:00:00.000Z");
+/** RVN arrival 2026-12-21 20:15 Europe/Helsinki (EET, UTC+2). */
+export const OUTBOUND_ARRIVAL_AT = Date.parse("2026-12-21T18:15:00.000Z");
+/** KEF departure 2027-01-04 07:40 Atlantic/Reykjavik (UTC year-round). */
+export const RETURN_DEPARTURE_AT = Date.parse("2027-01-04T07:40:00.000Z");
+export const RETURN_OPEN_AT = RETURN_DEPARTURE_AT - 12 * 60 * 60 * 1000;
+/** TPE arrival 2027-01-05 15:35 Asia/Taipei. */
+export const RETURN_ARRIVAL_AT = Date.parse("2027-01-05T07:35:00.000Z");
+
+export type FlightDeckMode = "outbound" | "collapsed" | "return" | "done";
+export type FlightTab = "out" | "back";
+
+/** Expanded on the way out, tucked away mid-trip, open again from 12 hours before the flight home. */
+export function flightDeck(now: number): { mode: FlightDeckMode; tab: FlightTab } {
+  if (now < OUTBOUND_ARRIVAL_AT) return { mode: "outbound", tab: "out" };
+  if (now < RETURN_OPEN_AT) return { mode: "collapsed", tab: "out" };
+  if (now < RETURN_ARRIVAL_AT) return { mode: "return", tab: "back" };
+  return { mode: "done", tab: "back" };
+}
+
+export function flightCountdown(now: number): { label: string; target: number } | null {
+  const deck = flightDeck(now);
+  if (deck.mode === "outbound") {
+    if (now < DEPARTURE_AT) return { label: "距離桃園起飛", target: DEPARTURE_AT };
+    return { label: "距離抵達羅瓦涅米", target: OUTBOUND_ARRIVAL_AT };
+  }
+  if (deck.mode === "return") {
+    if (now < RETURN_DEPARTURE_AT) return { label: "距離雷克雅維克起飛", target: RETURN_DEPARTURE_AT };
+    return { label: "距離抵達桃園", target: RETURN_ARRIVAL_AT };
+  }
+  return null;
+}
 const FIRST_DAY = "2026-12-20";
 const LAST_DAY = "2027-01-05";
 
