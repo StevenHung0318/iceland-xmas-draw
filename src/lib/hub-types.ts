@@ -1,6 +1,6 @@
 import type { GearCategory, GearStatus, GearSummary, PackCategory, SyncedGear, GearItem, PackItem } from "./gear";
 import type { Currency } from "./settlement";
-import type { ExpenseCategory, StopCategory } from "./trip-data";
+import type { ExpenseCategory } from "./trip-data";
 
 export type PublicPerson = {
   nickname: string;
@@ -57,6 +57,7 @@ export type PublicExpense = {
   split: string[];
   custom: { nickname: string; amount: number }[] | null;
   twdCents: number;
+  settled: boolean;
 };
 
 export type PublicMemory = {
@@ -82,7 +83,7 @@ export type HubState = {
   finale: boolean;
   me: PublicPerson & { isHost: boolean };
   people: PublicPerson[];
-  stops: { id: string; date: string; title: string; time: string | null; note: string | null; category: StopCategory }[];
+  stops: { id: string; date: string; title: string; time: string | null; note: string | null; category: string }[];
   gear: PublicGearItem[];
   gearSummary: GearSummary;
   syncedGear: SyncedGear[];
@@ -94,7 +95,7 @@ export type HubState = {
     meCents: number;
     items: PublicExpense[];
     balances: { nickname: string; cents: number }[];
-    transfers: { from: string; to: string; cents: number }[];
+    transfers: { from: string; to: string; cents: number; mine: boolean }[];
     categories: { name: string; cents: number }[];
     paid: { nickname: string; paid: number; share: number }[];
   };
@@ -124,7 +125,7 @@ export type Stop = {
   title: string;
   time: string | null;
   note: string | null;
-  category: StopCategory;
+  category: string;
 };
 
 export type Expense = {
@@ -138,6 +139,8 @@ export type Expense = {
   splitIds: string[];
   custom: { participantId: string; amount: number }[] | null;
   createdAt: string;
+  /** Absent on documents saved before per-expense settlement. Treat as false. */
+  settled?: boolean;
 };
 
 export type Settlement = {
@@ -187,4 +190,6 @@ export type TripDoc = {
   notesUnlocked: boolean;
   notes: Note[];
   fxOverride: { eur: number; isk: number } | null;
+  /** Seeded stops the group removed. Absent on older documents. */
+  hiddenSeeds?: string[];
 };

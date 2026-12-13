@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   applySettlements,
+  canSettleTransfer,
   FALLBACK_TWD_PER_UNIT,
   minCashFlow,
   netBalances,
@@ -74,6 +75,12 @@ test("minimum transfers do not route across independent debts", () => {
   assert.deepEqual(settled(balances, transfers), [0, 0, 0, 0, 0]);
 });
 
+test("only the two people on a transfer can mark it settled", () => {
+  assert.equal(canSettleTransfer("a", "a", "b"), true);
+  assert.equal(canSettleTransfer("b", "a", "b"), true);
+  assert.equal(canSettleTransfer("c", "a", "b"), false);
+});
+
 test("custom shares and a settle-up payment update the nets", () => {
   const balances = netBalances(
     [{ amount: 100, currency: "TWD", payerId: "a", splitIds: ["b", "c"], custom: [{ id: "b", amount: 60 }, { id: "c", amount: 40 }] }],
@@ -88,6 +95,24 @@ test("custom shares and a settle-up payment update the nets", () => {
   assert.equal(transfers[0]?.from, "c");
   assert.equal(transfers[0]?.to, "a");
   assert.deepEqual(settled(after, transfers), [0, 0, 0]);
+});
+
+test("a settled expense drops out of who owes whom and a missing flag stays open", () => {
+  const balances = netBalances(
+    [
+      { amount: 100, currency: "TWD", payerId: "a", splitIds: ["a", "b"], settled: true },
+      { amount: 40, currency: "TWD", payerId: "b", splitIds: ["a", "b"] },
+    ],
+    FALLBACK_TWD_PER_UNIT,
+    ["a", "b"],
+  );
+  assert.deepEqual(balances.map((row) => row.cents), [-2000, 2000]);
+  const open = netBalances(
+    [{ amount: 10, currency: "TWD", payerId: "a", splitIds: ["a", "b"] }],
+    FALLBACK_TWD_PER_UNIT,
+    ["a", "b"],
+  );
+  assert.deepEqual(open.map((row) => row.cents), [500, -500]);
 });
 
 test("partial multi-currency nets round and still clear to zero", () => {

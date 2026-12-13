@@ -1,17 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { ApiError } from "@/lib/client";
 import type { HubState, PublicExpense, PublicPerson } from "@/lib/hub-types";
-import { CURRENCIES, formatBalance, formatTwd, type Currency } from "@/lib/settlement";
+import { formatBalance, formatTwd, type Currency } from "@/lib/settlement";
 
 import { Modal } from "./modal";
 import { ProfileButton } from "./profile-button";
 import { saveHub, useHub } from "./use-hub";
 
-type Segment = "list" | "settle" | "stats";
+type Segment = "list" | "summary";
 
 export function SplitTab() {
   const { hub, setHub, error } = useHub();
@@ -30,15 +30,14 @@ export function SplitTab() {
       {!hub ? <p className="mt-6 text-sm text-[#e7c87e]">載入中</p> : (
         <>
           <Hero hub={hub} onHub={setHub} />
-          <div className="seg mt-4" role="tablist" aria-label="分帳">
-            {([["list", "明細"], ["settle", "結清"], ["stats", "統計"]] as const).map(([id, label]) => (
+          <button type="button" className="btn btn-gold btn-compact btn-block mt-3" onClick={() => setCreating(true)}>＋ 記一筆</button>
+          <div className="seg is-two mt-4" role="tablist" aria-label="分帳">
+            {([["list", "明細"], ["summary", "結算"]] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={segment === id} className={segment === id ? "is-on" : undefined} onClick={() => setSegment(id)}>{label}</button>
             ))}
           </div>
-          {segment === "list" ? <ExpenseList hub={hub} onEdit={setEditing} onHub={setHub} /> : null}
-          {segment === "settle" ? <Settle hub={hub} onHub={setHub} /> : null}
-          {segment === "stats" ? <Stats hub={hub} /> : null}
-          <button type="button" className="btn btn-gold btn-block mt-4" onClick={() => setCreating(true)}>＋ 記一筆</button>
+          {segment === "list" ? <ExpenseList hub={hub} onEdit={setEditing} /> : null}
+          {segment === "summary" ? <Summary hub={hub} onHub={setHub} /> : null}
           {creating || editing ? (
             <ExpenseSheet
               hub={hub}
@@ -101,48 +100,22 @@ function RateChip({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => vo
   );
 }
 
-function ExpenseList({ hub, onEdit, onHub }: { hub: HubState; onEdit: (expense: PublicExpense) => void; onHub: (next: HubState) => void }) {
+function ExpenseList({ hub, onEdit }: { hub: HubState; onEdit: (expense: PublicExpense) => void }) {
   if (hub.expenses.items.length === 0) return <p className="mt-4 text-sm text-[#e7c87e]">還沒有帳</p>;
   return (
     <ul className="mt-3 grid gap-2">
       {hub.expenses.items.map((item) => (
-        <li key={item.id} className="hub-card px-4 py-3">
-          <div className="flex items-start justify-between gap-3">
-            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onEdit(item)}>
-              <p className="m-0 font-bold text-[#13221c]">{item.title}</p>
-              <p className="mt-1 flex items-center gap-2 text-sm text-[#4b5b53]">
-                <Avatar person={findPerson(hub, item.payer)} size={22} />
-                {item.payer} 付了 {item.amount} {item.currency}
-              </p>
-              <p className="mt-1 text-sm font-bold text-[#13221c]">{formatTwd(item.twdCents)}</p>
-            </button>
-            <button type="button" className="text-btn" onClick={() => void saveHub("/api/hub/expenses", { id: item.id }, "DELETE").then(onHub)}>刪除</button>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Settle({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
-  if (hub.expenses.transfers.length === 0) return <p className="hub-card mt-3 px-4 py-4 text-sm font-bold text-[#13221c]">目前已結清</p>;
-  return (
-    <ul className="mt-3 grid gap-2">
-      {hub.expenses.transfers.map((transfer) => (
-        <li key={`${transfer.from}-${transfer.to}-${transfer.cents}`} className="hub-card px-4 py-3">
-          <div className="flex items-center gap-2 font-bold text-[#13221c]">
-            <Avatar person={findPerson(hub, transfer.from)} size={36} />
-            <span>→</span>
-            <Avatar person={findPerson(hub, transfer.to)} size={36} />
-            <span>{formatTwd(transfer.cents)}</span>
-          </div>
-          <p className="mt-1 text-sm text-[#4b5b53]">{transfer.from} 付給 {transfer.to}</p>
-          <button
-            type="button"
-            className="btn btn-ink mt-3"
-            onClick={() => void saveHub("/api/hub/expenses", { op: "settle", from: transfer.from, to: transfer.to, cents: transfer.cents }).then(onHub)}
-          >
-            標記已結清
+        <li key={item.id} className={item.settled ? "hub-card is-settled" : "hub-card"}>
+          <button type="button" className="expense-row" onClick={() => onEdit(item)}>
+            <span className="expense-head">
+              <span className={item.settled ? "expense-title is-settled" : "expense-title"}>{item.title}</span>
+              {item.settled ? <span className="settled-tag">已結</span> : null}
+            </span>
+            <span className="mt-1 flex items-center gap-2 text-sm text-[#4b5b53]">
+              <Avatar person={findPerson(hub, item.payer)} size={22} />
+              {item.payer} 付了 {item.amount} {item.currency}
+            </span>
+            <span className="mt-1 block text-sm font-bold text-[#13221c]">{formatTwd(item.twdCents)}</span>
           </button>
         </li>
       ))}
@@ -150,39 +123,185 @@ function Settle({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void
   );
 }
 
-function Stats({ hub }: { hub: HubState }) {
-  const maxCategory = Math.max(1, ...hub.expenses.categories.map((row) => row.cents));
-  const total = hub.expenses.totalCents || 1;
+function TransferFaces({ hub, from, to, cents }: { hub: HubState; from: string; to: string; cents: number }) {
+  return (
+    <>
+      <Avatar person={findPerson(hub, from)} size={28} />
+      <span className="transfer-name">{from}</span>
+      <span className="transfer-arrow" aria-hidden="true">→</span>
+      <Avatar person={findPerson(hub, to)} size={28} />
+      <span className="transfer-name">{to}</span>
+      <span className="transfer-amount">{formatTwd(cents)}</span>
+    </>
+  );
+}
+
+function Summary({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
+  const [confirming, setConfirming] = useState<HubState["expenses"]["transfers"][number] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  function settle() {
+    if (!confirming) return;
+    setError(null);
+    setPending(true);
+    void saveHub("/api/hub/expenses", {
+      op: "settle",
+      from: confirming.from,
+      to: confirming.to,
+      cents: confirming.cents,
+    })
+      .then((next) => {
+        onHub(next);
+        setConfirming(null);
+      })
+      .catch((caught: unknown) => {
+        setError(caught instanceof ApiError ? caught.message : "請再試一次");
+      })
+      .finally(() => setPending(false));
+  }
+
   return (
     <div className="mt-3 grid gap-3">
       <section className="hub-card p-4">
-        <h2 className="m-0 font-serif text-lg text-[#13221c]">分類</h2>
-        <ul className="mt-3 grid gap-2">
-          {hub.expenses.categories.map((row) => (
-            <li key={row.name}>
-              <div className="flex justify-between text-sm font-bold text-[#13221c]">
-                <span>{row.name}</span>
-                <span>{Math.round((row.cents / total) * 100)}% · {formatTwd(row.cents)}</span>
-              </div>
-              <div className="pack-track mt-1"><span style={{ width: `${(row.cents / maxCategory) * 100}%` }} /></div>
-            </li>
-          ))}
-        </ul>
+        <h2 className="m-0 font-serif text-lg text-[#13221c]">誰該付給誰</h2>
+        {hub.expenses.transfers.length === 0 ? (
+          <p className="mt-3 text-sm font-bold text-[#14532d]">目前不用轉帳</p>
+        ) : (
+          <ul className="transfer-list">
+            {hub.expenses.transfers.map((transfer, index) => {
+              const key = `${transfer.from}-${transfer.to}-${transfer.cents}-${index}`;
+              const faces = <TransferFaces hub={hub} from={transfer.from} to={transfer.to} cents={transfer.cents} />;
+              return (
+                <li key={key}>
+                  {transfer.mine ? (
+                    <button type="button" className="transfer-row" onClick={() => { setError(null); setConfirming(transfer); }}>
+                      {faces}
+                      <span className="transfer-go" aria-hidden="true">›</span>
+                    </button>
+                  ) : (
+                    <div className="transfer-row">
+                      {faces}
+                      <span className="transfer-go" aria-hidden="true" />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
+      {confirming ? (
+        <Modal title="結清這筆" onClose={() => { if (!pending) setConfirming(null); }} testId="settle-confirm">
+          <div className="transfer-confirm">
+            <div className="transfer-confirm-people">
+              <span><Avatar person={findPerson(hub, confirming.from)} size={40} />{confirming.from}</span>
+              <span aria-hidden="true">→</span>
+              <span><Avatar person={findPerson(hub, confirming.to)} size={40} />{confirming.to}</span>
+            </div>
+            <p className="transfer-confirm-amount">{formatTwd(confirming.cents)}</p>
+            <p className="transfer-confirm-copy">確認這筆轉帳已結清？</p>
+          </div>
+          {error ? <p className="mt-2 text-sm font-bold text-[#9a3412]">{error}</p> : null}
+          <button className="btn btn-ink btn-block mt-4" type="button" disabled={pending} onClick={settle}>標記已結清</button>
+          <button className="btn btn-line btn-block mt-2" type="button" disabled={pending} onClick={() => setConfirming(null)}>取消</button>
+        </Modal>
+      ) : null}
       <section className="hub-card p-4">
-        <h2 className="m-0 font-serif text-lg text-[#13221c]">誰付了、該分多少</h2>
+        <h2 className="m-0 font-serif text-lg text-[#13221c]">這趟花了</h2>
+        <p className="mt-2 font-serif text-2xl font-bold text-[#13221c]">{formatTwd(hub.expenses.totalCents)}</p>
         <ul className="mt-3 grid gap-3">
           {hub.expenses.paid.map((row) => (
             <li key={row.nickname} className="flex items-center gap-2">
               <Avatar person={findPerson(hub, row.nickname)} size={32} />
-              <div className="min-w-0 flex-1">
-                <p className="m-0 font-bold text-[#13221c]">{row.nickname}</p>
-                <p className="m-0 text-sm text-[#4b5b53]">付了 {formatTwd(row.paid)} · 該分 {formatTwd(row.share)}</p>
-              </div>
+              <p className="m-0 min-w-0 flex-1 font-bold text-[#13221c]">{row.nickname}</p>
+              <p className="m-0 text-sm font-bold text-[#4b5b53]">{formatTwd(row.paid)}</p>
             </li>
           ))}
         </ul>
       </section>
+    </div>
+  );
+}
+
+const CURRENCY_OPTIONS: { value: Currency; label: string }[] = [
+  { value: "EUR", label: "歐元" },
+  { value: "ISK", label: "冰島克朗" },
+  { value: "TWD", label: "台幣" },
+];
+
+function CurrencyMenu({ value, onChange }: { value: Currency; onChange: (next: Currency) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const label = CURRENCY_OPTIONS.find((item) => item.value === value)?.label ?? "歐元";
+
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+        return;
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const options = [...(root.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? [])];
+      const index = options.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === "ArrowDown" ? Math.min(options.length - 1, Math.max(0, index) + (index < 0 ? 0 : 1)) : Math.max(0, index - 1);
+      options[next]?.focus();
+      event.preventDefault();
+    }
+    function onPointer(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
+
+  return (
+    <div className="currency-menu" ref={root}>
+      <button
+        ref={trigger}
+        type="button"
+        className={open ? "currency-pill is-open" : "currency-pill"}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls="currency-listbox"
+        onClick={() => setOpen((current) => !current)}
+      >
+        {label}
+        <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true">
+          <path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open ? (
+        <ul id="currency-listbox" className="currency-list" role="listbox" aria-label="幣別">
+          {CURRENCY_OPTIONS.map((item) => (
+            <li key={item.value} role="presentation">
+              <button
+                type="button"
+                role="option"
+                aria-selected={item.value === value}
+                onClick={() => {
+                  onChange(item.value);
+                  setOpen(false);
+                  trigger.current?.focus();
+                }}
+              >
+                <span>{item.label}</span>
+                <span aria-hidden="true">{item.value === value ? "✓" : ""}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -245,43 +364,54 @@ function ExpenseSheet({
 
   const eachShare = preview !== null && split.length > 0 ? Math.round(preview / split.length) : null;
   const ready = Number(amount) > 0 && title.trim().length > 0 && split.length > 0 && (mode === "equal" || Math.abs(remaining) < 0.02);
+  const everyone = hub.people.map((person) => person.nickname);
+  const allOn = everyone.length > 0 && everyone.every((name) => split.includes(name));
 
   return (
     <Modal title="記一筆" onClose={onClose} testId="expense-modal">
-      <form onSubmit={(event) => void submit(event)}>
-        <div className="currency-seg" role="group" aria-label="幣別">
-          {CURRENCIES.map((item) => (
-            <button key={item} type="button" className={currency === item ? "is-on" : undefined} onClick={() => setCurrency(item)}>{item}</button>
-          ))}
+      <form className="expense-sheet" onSubmit={(event) => void submit(event)}>
+        <div className="amount-hero">
+          <input
+            id="sheet-amount"
+            inputMode="decimal"
+            aria-label="金額"
+            placeholder="0"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+          <CurrencyMenu value={currency} onChange={setCurrency} />
         </div>
-        <label className="amount-box mt-3" htmlFor="sheet-amount">
-          <input id="sheet-amount" inputMode="decimal" placeholder="輸入金額" value={amount} onChange={(event) => setAmount(event.target.value)} />
-        </label>
-        {currency !== "TWD" && preview !== null ? <p className="mt-2 text-center text-sm font-bold text-[#13221c]">約折合 {formatTwd(preview)}</p> : null}
-        <label className="label mt-4" htmlFor="sheet-title">項目名稱</label>
+        {currency !== "TWD" && preview !== null ? <p className="mt-2 text-center text-sm font-bold text-[#4b5b53]">約折合 {formatTwd(preview)}</p> : null}
+        <label className="label mt-5" htmlFor="sheet-title">項目名稱</label>
         <input id="sheet-title" className="field" maxLength={24} placeholder="例如：超市採買、加油、晚餐" value={title} onChange={(event) => setTitle(event.target.value)} />
-        <p className="label mt-4">誰先付</p>
-        <div className="people-picks">
+        <p className="label mt-5">誰先付</p>
+        <div className="member-grid">
           {hub.people.map((person) => (
-            <button key={person.nickname} type="button" className={payer === person.nickname ? "person-pick is-on" : "person-pick"} aria-pressed={payer === person.nickname} onClick={() => setPayer(person.nickname)}>
-              <Avatar person={person} size={28} />
-              {person.nickname}
+            <button key={person.nickname} type="button" className={payer === person.nickname ? "member-tile is-on" : "member-tile"} aria-pressed={payer === person.nickname} onClick={() => setPayer(person.nickname)}>
+              <span className="member-face"><Avatar person={person} size={36} /></span>
+              <span>{person.nickname}</span>
             </button>
           ))}
         </div>
-        <div className="mt-4 flex items-center justify-between gap-2">
+        <div className="mt-5 flex items-center justify-between gap-2">
           <p className="label mb-0">分攤給誰</p>
-          <button type="button" className="ghost-chip" onClick={() => setSplit(hub.people.map((person) => person.nickname))}>全選</button>
+          <button
+            type="button"
+            className="text-action"
+            onClick={() => setSplit(allOn ? [] : everyone)}
+          >
+            {split.length === 0 ? "全選" : allOn ? `已選 ${split.length} 人 · 清除` : `已選 ${split.length} 人 · 全選`}
+          </button>
         </div>
-        <div className="currency-seg mt-2" role="group" aria-label="分攤方式">
+        <div className="currency-seg is-pair mt-2" role="group" aria-label="分攤方式">
           <button type="button" className={mode === "equal" ? "is-on" : undefined} onClick={() => setMode("equal")}>平均分攤</button>
           <button type="button" className={mode === "custom" ? "is-on" : undefined} onClick={() => setMode("custom")}>自訂金額</button>
         </div>
-        <div className="people-picks mt-3">
+        <div className="member-grid mt-3">
           {hub.people.map((person) => (
-            <button key={person.nickname} type="button" className={split.includes(person.nickname) ? "person-pick is-on" : "person-pick"} aria-pressed={split.includes(person.nickname)} onClick={() => toggle(person.nickname)}>
-              <Avatar person={person} size={28} />
-              {person.nickname}
+            <button key={person.nickname} type="button" className={split.includes(person.nickname) ? "member-tile is-on" : "member-tile"} aria-pressed={split.includes(person.nickname)} onClick={() => toggle(person.nickname)}>
+              <span className="member-face"><Avatar person={person} size={36} /></span>
+              <span>{person.nickname}</span>
             </button>
           ))}
         </div>
@@ -304,7 +434,26 @@ function ExpenseSheet({
         ) : null}
         {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}
         <button className="btn btn-ink btn-block mt-4" type="submit" disabled={!ready}>儲存這筆花費</button>
+        {expense ? (
+          <div className="sheet-foot">
+            <button
+              type="button"
+              className="sheet-delete"
+              onClick={() => void saveHub("/api/hub/expenses", { id: expense.id }, "DELETE").then(onHub)}
+            >
+              刪除這筆
+            </button>
+            <button
+              type="button"
+              className={expense.settled ? "sheet-settle is-on" : "sheet-settle"}
+              onClick={() => void saveHub("/api/hub/expenses", { op: "toggle-settled", id: expense.id, settled: !expense.settled }).then(onHub)}
+            >
+              {expense.settled ? "改回未結" : "標記為已結"}
+            </button>
+          </div>
+        ) : null}
       </form>
     </Modal>
   );
 }
+

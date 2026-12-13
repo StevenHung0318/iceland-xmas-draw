@@ -3,9 +3,10 @@
 import { useState } from "react";
 
 import { ApiError } from "@/lib/client";
-import { GEAR_CATEGORIES, PACK_CATEGORIES, unifiedPackingProgress, type GearCategory, type PackCategory } from "@/lib/gear";
+import { GEAR_CATEGORIES, PACK_CATEGORIES, type GearCategory, type PackCategory } from "@/lib/gear";
 import type { HubState, PublicGearItem, PublicPerson } from "@/lib/hub-types";
 import { Avatar } from "./avatar";
+import { Modal } from "./modal";
 
 import { saveHub } from "./use-hub";
 
@@ -30,7 +31,7 @@ export function GearPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubStat
 
   return (
     <section className="mt-4" data-testid="hub-gear">
-      <div className="mode-switch" role="tablist" aria-label="裝備">
+      <div className="mode-switch is-sub" role="tablist" aria-label="行李">
         <button type="button" role="tab" aria-selected={mode === "shared"} className={mode === "shared" ? "is-on" : undefined} onClick={() => setMode("shared")}>
           公用物品
         </button>
@@ -54,6 +55,7 @@ function SharedGear({
   onRun: (path: string, body: unknown, method?: string) => Promise<void>;
 }) {
   const [filter, setFilter] = useState<GearFilter>("all");
+  const [adding, setAdding] = useState(false);
   const summary = hub.gearSummary;
   const visible = hub.gear.filter((item) => {
     if (filter === "short") return item.status !== "full";
@@ -62,28 +64,39 @@ function SharedGear({
   });
 
   return (
-    <div className="mt-4">
-      <ProposeForm pending={pending} onRun={onRun} />
-      <div className="filter-row mt-3" role="tablist" aria-label="裝備篩選">
+    <div className="mt-3 grid gap-3">
+      <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setAdding(true)}>＋ 新增公用物品</button>
+      <div className="filter-row" role="tablist" aria-label="行李篩選">
         <FilterButton on={filter === "all"} onClick={() => setFilter("all")}>全部 {summary.total}</FilterButton>
-        <FilterButton on={filter === "short"} onClick={() => setFilter("short")}>缺人認領 {summary.short}</FilterButton>
-        <FilterButton on={filter === "mine"} onClick={() => setFilter("mine")}>我認領的 {summary.mine}</FilterButton>
+        <FilterButton on={filter === "short"} onClick={() => setFilter("short")}>還缺 {summary.short}</FilterButton>
+        <FilterButton on={filter === "mine"} onClick={() => setFilter("mine")}>我的 {summary.mine}</FilterButton>
       </div>
-      {visible.length === 0 ? <p className="hub-card mt-3 px-4 py-5 text-sm text-[#4b5b53]">沒有符合的項目</p> : null}
+      {summary.total === 0 ? (
+        <p className="hub-card px-4 py-5 text-sm font-bold text-[#4b5b53]">還沒有項目，點「新增」開始準備行李</p>
+      ) : visible.length === 0 ? (
+        <p className="hub-card px-4 py-5 text-sm font-bold text-[#4b5b53]">沒有符合的項目</p>
+      ) : null}
       {GEAR_CATEGORIES.map((category) => {
         const items = visible.filter((item) => item.category === category);
         if (items.length === 0) return null;
+        const ready = items.filter((item) => item.status === "full").length;
         return (
-          <section key={category} className="mt-4">
-            <h3 className="gear-group">{category}</h3>
-            <div className="mt-2 grid gap-3">
+          <section key={category} className="hub-card gear-bucket">
+            <header className="gear-bucket-head">
+              <h3>{category}</h3>
+              <span>{ready}/{items.length}</span>
+            </header>
+            <ul>
               {items.map((item) => (
-                <GearCard key={item.id} item={item} people={hub.people} pending={pending} onRun={onRun} />
+                <li key={item.id}>
+                  <GearCard item={item} people={hub.people} pending={pending} onRun={onRun} />
+                </li>
               ))}
-            </div>
+            </ul>
           </section>
         );
       })}
+      {adding ? <ProposeForm pending={pending} onRun={onRun} onClose={() => setAdding(false)} /> : null}
     </div>
   );
 }
@@ -112,23 +125,22 @@ function GearCard({
   const tone = item.status === "empty" ? "badge-miss" : item.status === "short" ? "badge-short" : "badge-ready";
 
   return (
-    <article className="hub-card p-4">
+    <article className="gear-item">
       <div className="flex items-start justify-between gap-3">
-        <h4 className="m-0 text-base font-bold leading-snug text-[#13221c]">{item.name}</h4>
+        <div className="min-w-0">
+          <h4 className="m-0 text-base font-bold leading-snug text-[#13221c]">{item.name}</h4>
+          <p className="mt-1 text-sm font-bold text-[#4b5b53]">{item.claimedQty}/{item.targetQty}{unit}</p>
+        </div>
         <span className={tone}>{item.badge}</span>
       </div>
-      {item.note ? <p className="mt-1 text-sm text-[#4b5b53]">{item.note}</p> : null}
-      <p className="mt-2 text-sm font-semibold text-[#13221c]">
-        目標 {item.targetQty}{unit} · 已認領 {item.claimedQty}
-      </p>
-      {item.proposer ? <p className="mt-1 text-xs font-semibold text-[#4b5b53]">{item.proposer} 提案</p> : null}
+      {item.note ? <p className="mt-2 text-sm text-[#4b5b53]">{item.note}</p> : null}
       {item.claims.length > 0 ? (
         <ul className="chip-row">
           {item.claims.map((claim) => (
             <li key={claim.nickname} className={claim.packed ? "gear-chip is-packed" : "gear-chip"}>
               <Avatar person={people.find((person) => person.nickname === claim.nickname)} name={claim.nickname} size={18} />
               {claim.nickname} ×{claim.qty}
-              {claim.packed ? " ✓已打包" : ""}
+              {claim.packed ? " ✓" : ""}
             </li>
           ))}
         </ul>
@@ -154,21 +166,21 @@ function GearCard({
             </label>
           </div>
         ) : item.maxMine > 0 ? (
-          <button type="button" className="btn btn-ink" disabled={pending} onClick={() => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 1 })}>
+          <button type="button" className="btn btn-ink btn-sm" disabled={pending} onClick={() => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 1 })}>
             我來帶
           </button>
         ) : (
-          <p className="text-sm font-semibold text-[#14532d]">人數已夠，先別再多帶</p>
+          <p className="text-sm font-bold text-[#14532d]">已湊齊</p>
         )}
       </div>
       {item.canDelete ? (
-        <div className="mt-2">
+        <div className="mt-1">
           {confirm ? (
-            <button type="button" className="text-btn" disabled={pending} onClick={() => void onRun("/api/hub/gear", { id: item.id }, "DELETE")}>
+            <button type="button" className="chip-btn is-danger" disabled={pending} onClick={() => void onRun("/api/hub/gear", { id: item.id }, "DELETE")}>
               確定刪除
             </button>
           ) : (
-            <button type="button" className="text-btn" onClick={() => setConfirm(true)}>刪除</button>
+            <button type="button" className="chip-btn" onClick={() => setConfirm(true)}>刪除</button>
           )}
         </div>
       ) : null}
@@ -212,13 +224,14 @@ function QtyStepper({
 function ProposeForm({
   pending,
   onRun,
+  onClose,
 }: {
   pending: boolean;
   onRun: (path: string, body: unknown) => Promise<void>;
+  onClose: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<GearCategory>("充電＆轉接");
+  const [category, setCategory] = useState<GearCategory>("電子＆充電");
   const [targetQty, setTargetQty] = useState(1);
   const [unit, setUnit] = useState("");
   const [note, setNote] = useState("");
@@ -226,45 +239,34 @@ function ProposeForm({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     await onRun("/api/hub/gear", { op: "add", name, category, targetQty, unit, note });
-    setName("");
-    setNote("");
-    setUnit("");
-    setTargetQty(1);
-    setOpen(false);
-  }
-
-  if (!open) {
-    return (
-      <button type="button" className="btn btn-gold btn-block mt-4" onClick={() => setOpen(true)}>
-        ＋ 新增公用物品
-      </button>
-    );
+    onClose();
   }
 
   return (
-    <form className="hub-card mt-4 p-4" onSubmit={(event) => void submit(event)}>
-      <h3 className="m-0 font-serif text-lg text-[#13221c]">新增公用物品</h3>
-      <label className="label mt-3" htmlFor="gear-name">名稱</label>
-      <input id="gear-name" className="field" maxLength={24} value={name} onChange={(event) => setName(event.target.value)} required />
-      <p className="label mt-3">分類</p>
-      <div className="choice-row">
-        {GEAR_CATEGORIES.map((item) => (
-          <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>
-            {item}
-          </button>
-        ))}
-      </div>
-      <label className="label mt-3" htmlFor="gear-qty">目標數量</label>
-      <input id="gear-qty" className="field" inputMode="numeric" value={targetQty} onChange={(event) => setTargetQty(Number(event.target.value.replace(/\D/g, "")) || 1)} />
-      <label className="label mt-3" htmlFor="gear-unit">單位（可空白）</label>
-      <input id="gear-unit" className="field" maxLength={8} placeholder="個" value={unit} onChange={(event) => setUnit(event.target.value)} />
-      <label className="label mt-3" htmlFor="gear-note">備註（可空白）</label>
-      <input id="gear-note" className="field" maxLength={40} placeholder="三孔多孔佳" value={note} onChange={(event) => setNote(event.target.value)} />
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" className="btn btn-line" onClick={() => setOpen(false)}>取消</button>
-        <button type="submit" className="btn btn-ink" disabled={pending}>{pending ? "…" : "加入"}</button>
-      </div>
-    </form>
+    <Modal title="新增公用物品" onClose={onClose}>
+      <form onSubmit={(event) => void submit(event)}>
+        <label className="label" htmlFor="gear-name">名稱</label>
+        <input id="gear-name" className="field" maxLength={24} value={name} onChange={(event) => setName(event.target.value)} required />
+        <p className="label mt-3">分類</p>
+        <div className="choice-row">
+          {GEAR_CATEGORIES.map((item) => (
+            <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>
+              {item}
+            </button>
+          ))}
+        </div>
+        <label className="label mt-3" htmlFor="gear-qty">目標數量</label>
+        <input id="gear-qty" className="field" inputMode="numeric" value={targetQty} onChange={(event) => setTargetQty(Number(event.target.value.replace(/\D/g, "")) || 1)} />
+        <label className="label mt-3" htmlFor="gear-unit">單位（可空白）</label>
+        <input id="gear-unit" className="field" maxLength={8} placeholder="個" value={unit} onChange={(event) => setUnit(event.target.value)} />
+        <label className="label mt-3" htmlFor="gear-note">備註（可空白）</label>
+        <input id="gear-note" className="field" maxLength={40} placeholder="三孔多孔佳" value={note} onChange={(event) => setNote(event.target.value)} />
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button type="button" className="btn btn-line" onClick={onClose}>取消</button>
+          <button type="submit" className="btn btn-ink" disabled={pending}>{pending ? "…" : "加入"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -277,63 +279,61 @@ function PersonalGear({
   pending: boolean;
   onRun: (path: string, body: unknown, method?: string) => Promise<void>;
 }) {
-  const progress = unifiedPackingProgress(hub.syncedGear, hub.packing);
-  const width = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
-
   return (
-    <div className="mt-4">
-      <p className="privacy-note">🔒 只有你自己看得到；願意分享給大家用的請加到「公用物品」</p>
-      <p className="pack-line">已打包 {progress.done} / {progress.total}</p>
-      <div className="pack-track" role="progressbar" aria-valuenow={progress.done} aria-valuemin={0} aria-valuemax={progress.total} aria-label="行李進度">
-        <span style={{ width: `${width}%` }} />
-      </div>
-      <section className="hub-card mt-3 p-4">
-        <h3 className="m-0 font-serif text-lg text-[#13221c]">你認領的公用物品</h3>
+    <div className="mt-3 grid gap-3">
+      <AddPersonal pending={pending} onRun={onRun} />
+      <p className="m-0 text-sm font-bold text-[#e7c87e]">只有你看得到</p>
+      <section className="hub-card gear-bucket">
+        <header className="gear-bucket-head">
+          <h3>你要帶的公用物品</h3>
+          <span>{hub.syncedGear.filter((item) => item.packed).length}/{hub.syncedGear.length}</span>
+        </header>
         {hub.syncedGear.length === 0 ? (
-          <p className="mt-3 text-sm font-semibold text-[#13221c]">還沒認領。到公用物品按「我來帶」。</p>
+          <p className="px-4 py-4 text-sm font-bold text-[#4b5b53]">還沒認領</p>
         ) : (
-          <ul className="mt-2 divide-y divide-[#eadfcd]">
+          <ul>
             {hub.syncedGear.map((item) => (
-              <li key={item.id}>
-                <label className="check-row">
+              <li key={item.id} className={item.packed ? "gear-check is-done" : "gear-check"}>
+                <label>
                   <input
                     type="checkbox"
                     checked={item.packed}
                     disabled={pending}
                     onChange={(event) => void onRun("/api/hub/gear", { op: "packed", id: item.id, packed: event.target.checked })}
                   />
-                  <span className="min-w-0 flex-1 text-[#13221c]">{item.name}</span>
-                  <strong className="text-[#13221c]">×{item.qty}{item.unit ? ` ${item.unit}` : ""}</strong>
+                  <span>{item.name}</span>
+                  <strong>×{item.qty}{item.unit ? ` ${item.unit}` : ""}</strong>
                 </label>
               </li>
             ))}
           </ul>
         )}
       </section>
-
+      {hub.packing.length === 0 ? <p className="hub-card px-4 py-5 text-sm font-bold text-[#4b5b53]">還沒有項目，點「新增」開始準備行李</p> : null}
       {PACK_CATEGORIES.map((category) => {
         const items = hub.packing.filter((item) => item.category === category);
+        if (items.length === 0) return null;
         const done = items.filter((item) => item.checked).length;
         return (
-          <section key={category} className="mt-4">
-            <div className="flex items-baseline justify-between">
-              <h3 className="gear-group">{category}</h3>
-              <p className="m-0 text-sm font-semibold text-[#e7c87e]">{done} / {items.length}</p>
-            </div>
-            <ul className="hub-card mt-2 px-4">
+          <section key={category} className="hub-card gear-bucket">
+            <header className="gear-bucket-head">
+              <h3>{category}</h3>
+              <span>{done}/{items.length}</span>
+            </header>
+            <ul>
               {items.map((item) => (
-                <li key={item.id} className="check-row">
-                  <label className="flex min-w-0 flex-1 items-center gap-3">
+                <li key={item.id} className={item.checked ? "gear-check is-done" : "gear-check"}>
+                  <label>
                     <input
                       type="checkbox"
                       checked={item.checked}
                       disabled={pending}
                       onChange={(event) => void onRun("/api/hub/packing", { op: "toggle", id: item.id, checked: event.target.checked })}
                     />
-                    <span className="text-[#13221c]">{item.title}</span>
+                    <span>{item.title}</span>
                   </label>
-                  <button type="button" className="text-btn" disabled={pending} onClick={() => void onRun("/api/hub/packing", { id: item.id }, "DELETE")}>
-                    刪除
+                  <button type="button" className="icon-btn is-danger" aria-label="刪除" disabled={pending} onClick={() => void onRun("/api/hub/packing", { id: item.id }, "DELETE")}>
+                    <TrashIcon />
                   </button>
                 </li>
               ))}
@@ -341,7 +341,6 @@ function PersonalGear({
           </section>
         );
       })}
-      <AddPersonal pending={pending} onRun={onRun} />
     </div>
   );
 }
@@ -364,29 +363,39 @@ function AddPersonal({
     setOpen(false);
   }
 
-  if (!open) {
-    return (
-      <button type="button" className="btn btn-gold btn-block mt-4" onClick={() => setOpen(true)}>
-        新增個人物品
-      </button>
-    );
-  }
-
   return (
-    <form className="hub-card mt-4 p-4" onSubmit={(event) => void submit(event)}>
-      <label className="label" htmlFor="pack-title">物品</label>
-      <input id="pack-title" className="field" maxLength={24} value={title} onChange={(event) => setTitle(event.target.value)} required />
-      <div className="choice-row mt-3">
-        {PACK_CATEGORIES.map((item) => (
-          <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>
-            {item}
-          </button>
-        ))}
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" className="btn btn-line" onClick={() => setOpen(false)}>取消</button>
-        <button className="btn btn-ink" type="submit" disabled={pending}>{pending ? "…" : "加入"}</button>
-      </div>
-    </form>
+    <>
+      <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setOpen(true)}>
+        ＋ 新增個人物品
+      </button>
+      {open ? (
+        <Modal title="新增個人物品" onClose={() => setOpen(false)}>
+          <form onSubmit={(event) => void submit(event)}>
+            <label className="label" htmlFor="pack-title">物品</label>
+            <input id="pack-title" className="field" maxLength={24} value={title} onChange={(event) => setTitle(event.target.value)} required />
+            <p className="label mt-3">分類</p>
+            <div className="choice-row">
+              {PACK_CATEGORIES.map((item) => (
+                <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>
+                  {item}
+                </button>
+              ))}
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="btn btn-line" onClick={() => setOpen(false)}>取消</button>
+              <button className="btn btn-ink" type="submit" disabled={pending}>{pending ? "…" : "加入"}</button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" />
+    </svg>
   );
 }

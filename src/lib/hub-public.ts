@@ -1,11 +1,11 @@
 import { personColor, personInitial } from "./avatar";
 import { collectMemoryPhotos } from "./photos";
-import { canDeleteGear, gearBadgeLabel, gearStatus, maxMineQty, mySyncedGear, normalizeGearCategory, packingProgress, seedPacking } from "./gear";
+import { canDeleteGear, gearBadgeLabel, gearStatus, maxMineQty, mySyncedGear, normalizeGearCategory, packingProgress } from "./gear";
 import type { HubState, PublicGearItem, PublicPerson, Recap, TripDoc } from "./hub-types";
 import { toPublicNotes } from "./privacy";
 import { toPublicRoom } from "./public-room";
-import { applySettlements, expenseShares, minCashFlow, netBalances, toTwdCents, type RateTable } from "./settlement";
-import { EXPENSE_CATEGORIES, isStopCategory } from "./trip-data";
+import { applySettlements, canSettleTransfer, expenseShares, minCashFlow, netBalances, toTwdCents, type RateTable } from "./settlement";
+import { EXPENSE_CATEGORIES, mergeSeededStays, parseStopCategory } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { RoomDoc } from "./types";
 
@@ -56,7 +56,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
 
   const ready = gear.filter((item) => item.status === "full").length;
   const mine = gear.filter((item) => item.mine).length;
-  const packing = doc.packing[viewerId] ?? seedPacking();
+  const packing = doc.packing[viewerId] ?? [];
   const ids = room.participants.map((person) => person.id);
   const rawBalances = netBalances(
     doc.expenses.map((expense) => ({
@@ -65,11 +65,15 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
       payerId: expense.payerId,
       splitIds: expense.splitIds,
       custom: expense.mode === "custom" ? expense.custom?.map((share) => ({ id: share.participantId, amount: share.amount })) : null,
+      settled: expense.settled === true,
     })),
     rates,
     ids,
   );
-  const balances = applySettlements(rawBalances, doc.settlements.map((item) => ({ fromId: item.fromId, toId: item.toId, cents: item.cents })));
+  const anyOpen = doc.expenses.some((expense) => expense.settled !== true);
+  const balances = anyOpen
+    ? applySettlements(rawBalances, doc.settlements.map((item) => ({ fromId: item.fromId, toId: item.toId, cents: item.cents })))
+    : rawBalances;
   const transfers = minCashFlow(balances).sort((a, b) => b.cents - a.cents || a.from.localeCompare(b.from));
   const items = [...doc.expenses].reverse().map((expense) => ({
     id: expense.id,
@@ -82,6 +86,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
     split: expense.splitIds.map(nickname),
     custom: expense.custom?.map((share) => ({ nickname: nickname(share.participantId), amount: share.amount })) ?? null,
     twdCents: toTwdCents(expense.amount, expense.currency, rates),
+    settled: expense.settled === true,
   }));
   const categoryCents = new Map<string, number>();
   const paid = new Map<string, number>();
@@ -103,8 +108,8 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
     finale,
     me: { ...personOf(viewerId), isHost: room.hostId !== "" && room.hostId === viewerId },
     people,
-    stops: [...doc.stops]
-      .map((stop) => ({ ...stop, category: isStopCategory(stop.category) ? stop.category : "景點" as const }))
+    stops: mergeSeededStays([...doc.stops], doc.hiddenSeeds)
+      .map((stop) => ({ ...stop, category: parseStopCategory(stop.category) ?? "景點" }))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99:99").localeCompare(b.time ?? "99:99")),
     gear,
     gearSummary: { total: gear.length, ready, short: gear.length - ready, mine, consensus: gear.length - ready === 0 },
@@ -117,7 +122,12 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
       meCents: balances.find((row) => row.id === viewerId)?.cents ?? 0,
       items,
       balances: balances.map((row) => ({ nickname: nickname(row.id), cents: row.cents })),
-      transfers: transfers.map((row) => ({ from: nickname(row.from), to: nickname(row.to), cents: row.cents })),
+      transfers: transfers.map((row) => ({
+        from: nickname(row.from),
+        to: nickname(row.to),
+        cents: row.cents,
+        mine: canSettleTransfer(viewerId, row.from, row.to),
+      })),
       categories: EXPENSE_CATEGORIES.map((name) => ({ name, cents: categoryCents.get(name) ?? 0 })).filter((row) => row.cents > 0),
       paid: ids.map((id) => ({ nickname: nickname(id), paid: paid.get(id) ?? 0, share: share.get(id) ?? 0 })),
     },

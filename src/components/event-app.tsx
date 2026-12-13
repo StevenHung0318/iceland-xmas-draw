@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 
 import { api, ApiError, copyText } from "@/lib/client";
 import type { PublicRoom } from "@/lib/types";
+import { TRIP_NAME, tripDateSpan } from "@/lib/trip-data";
 import { zhuyinMessage } from "@/lib/zhuyin";
 
 import { Avatar } from "./avatar";
@@ -91,9 +92,9 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
     return (
       <>
         {badge}
-        <Shell step={0}>
-          <p className="mt-8 text-center text-sm text-[#e7c87e]">冰島團</p>
-        </Shell>
+        <Gate>
+          <p className="mt-8 text-center text-sm text-[#e7c87e]">載入中</p>
+        </Gate>
       </>
     );
   }
@@ -102,9 +103,9 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
     return (
       <>
         {badge}
-        <Shell step={0}>
+        <Gate>
           <p className="card mt-6 p-5 text-center text-sm">{loadError ?? "請再試一次"}</p>
-        </Shell>
+        </Gate>
       </>
     );
   }
@@ -113,12 +114,9 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
     return (
       <>
         {badge}
-        <Shell step={0}>
-          <p className="pill mt-4" data-testid="progress">
-            {room.status === "revealed" ? "已揭曉" : room.status === "drawn" ? "已抽籤" : `${room.submittedCount} / 5 已完成`}
-          </p>
+        <Gate>
           <Login onDone={onRoom} />
-        </Shell>
+        </Gate>
       </>
     );
   }
@@ -132,6 +130,9 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
       {tab === "trip" ? <TripTab /> : null}
       {tab === "gift" ? (
         <Shell step={step} pad={room.status === "lobby"} tabbed profile>
+          <p className="pill mt-4" data-testid="progress">
+            {room.status === "revealed" ? "已揭曉" : room.status === "drawn" ? "已抽籤" : `${room.submittedCount} / 5 已完成`}
+          </p>
           {room.status === "lobby" ? (
             <WishEditor
               room={room}
@@ -150,6 +151,21 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
       <TabBar value={tab} onChange={setTab} />
       {toast ? <div className="toast" role="status">{toast}</div> : null}
     </div>
+  );
+}
+
+function Gate({ children }: { children: ReactNode }) {
+  return (
+    <main className="gate">
+      <header className="gate-brand">
+        <img className="gate-logo" src="/apple-touch-icon.png" alt="" width={72} height={72} />
+        <p className="gate-word">Tripola</p>
+        <h1 className="gate-trip">{TRIP_NAME}</h1>
+        <p className="gate-dates">{tripDateSpan()}</p>
+        <p className="gate-sub">登入後查看行程、分帳與交換禮物</p>
+      </header>
+      {children}
+    </main>
   );
 }
 

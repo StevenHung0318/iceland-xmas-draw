@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { pickWinnerId } from "./draw";
+
 import { isAvatarData, isMemoryPhoto } from "./avatar";
 import { collectMemoryPhotos } from "./photos";
 import { readEventPid } from "./event-session";
@@ -11,8 +13,6 @@ import {
   isGearCategory,
   isPackCategory,
   normalizeGearCategory,
-  seedGear,
-  seedPacking,
   setMyClaim,
   setMyPacked,
   type PackItem,
@@ -22,8 +22,8 @@ import type { Draw, Expense, HubState, Memory, Note, Recap, Stop, TripDoc } from
 import { isPreviewMode } from "./keys";
 import { renameMe } from "./service";
 import { getStore } from "./store";
-import { isCurrency } from "./settlement";
-import { isExpenseCategory, isStopCategory, TRIP_DATE_SET } from "./trip-data";
+import { canSettleTransfer, isCurrency } from "./settlement";
+import { isExpenseCategory, parseStopCategory, SEEDED_STAYS, TRIP_DATE_SET } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { Participant, RoomDoc } from "./types";
 import { optionalText, requireText, sameName } from "./validate";
@@ -34,7 +34,7 @@ function blankTrip(): TripDoc {
   return {
     version: 1,
     stops: [],
-    gear: seedGear(),
+    gear: [],
     packing: {},
     expenses: [],
     settlements: [],
@@ -56,7 +56,7 @@ function normalize(doc: TripDoc): TripDoc {
   }));
   loose.stops = (loose.stops ?? []).map((stop) => ({
     ...stop,
-    category: isStopCategory(String(stop.category ?? "")) ? stop.category : "景點",
+    category: parseStopCategory(stop.category) ?? "景點",
   }));
   loose.packing ??= {};
   loose.expenses = (loose.expenses ?? []).map((expense) => ({
@@ -64,6 +64,7 @@ function normalize(doc: TripDoc): TripDoc {
     mode: expense.mode === "custom" ? "custom" : "equal",
     custom: expense.custom ?? null,
     splitIds: expense.splitIds ?? [],
+    settled: expense.settled === true,
   }));
   loose.settlements ??= [];
   loose.memories = (loose.memories ?? []).map((memory) => {
@@ -74,6 +75,7 @@ function normalize(doc: TripDoc): TripDoc {
   loose.avatars ??= {};
   loose.notes ??= [];
   loose.notesUnlocked = Boolean(loose.notesUnlocked);
+  loose.hiddenSeeds = Array.isArray(loose.hiddenSeeds) ? loose.hiddenSeeds.filter((id) => typeof id === "string") : [];
   if (loose.fxOverride === undefined) loose.fxOverride = null;
   return loose;
 }
@@ -155,9 +157,13 @@ function requireRate(input: unknown, min: number, max: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-function requireClock(input: unknown): string | null {
-  if (input == null || input === "") return null;
-  if (typeof input !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input)) throw new AppError("時間請用 09:30", 400);
+function requireClock(input: unknown, required: boolean): string | null {
+  if (input == null || input === "") {
+    if (required) throw new AppError("請選時間", 400);
+    return null;
+  }
+  const pattern = required ? /^([01]\d|2[0-3]):(00|30)$/ : /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (typeof input !== "string" || !pattern.test(input)) throw new AppError(required ? "請選時間" : "時間請用 09:30", 400);
   return input;
 }
 
@@ -166,9 +172,10 @@ function requireTripDate(input: unknown): string {
   return input;
 }
 
-function requireStopCategory(input: unknown): Stop["category"] {
-  if (typeof input !== "string" || !isStopCategory(input)) throw new AppError("請選分類", 400);
-  return input;
+function requireStopCategory(input: unknown): string {
+  const category = parseStopCategory(input);
+  if (!category) throw new AppError("請選分類", 400);
+  return category;
 }
 
 function idByName(room: RoomDoc, input: unknown): string {
@@ -187,7 +194,7 @@ function idsByNames(room: RoomDoc, input: unknown, empty = "請選擇分攤的�
 }
 
 function packingOf(doc: TripDoc, participantId: string): PackItem[] {
-  if (!doc.packing[participantId]) doc.packing[participantId] = seedPacking();
+  if (!doc.packing[participantId]) doc.packing[participantId] = [];
   return doc.packing[participantId];
 }
 
@@ -265,8 +272,8 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
     trip.stops.push({
       id: randomUUID(),
       date: requireTripDate(body.date),
-      title: requireText(body.title, 1, 40, "請填景點或住宿"),
-      time: requireClock(body.time),
+      title: requireText(body.title, 1, 60, "請填名稱"),
+      time: requireClock(body.time, body.category !== "住宿"),
       note: optionalText(body.note, 80, "備註請在 80 字以內"),
       category: requireStopCategory(body.category),
     });
@@ -278,10 +285,15 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
 export async function patchStop(body: Record<string, unknown>): Promise<HubState> {
   const { room, person } = await context();
   const doc = await mutateTrip((trip) => {
-    const stop = trip.stops.find((item) => item.id === body.id);
+    let stop = trip.stops.find((item) => item.id === body.id);
+    const seed = SEEDED_STAYS.find((item) => item.id === body.id);
+    if (!stop && seed && !(trip.hiddenSeeds ?? []).includes(seed.id)) {
+      stop = { id: seed.id, date: seed.date, title: seed.title, time: seed.time, note: seed.note, category: seed.category };
+      trip.stops.push(stop);
+    }
     if (!stop) throw new AppError("找不到這個行程", 404);
-    stop.title = requireText(body.title, 1, 40, "請填景點或住宿");
-    stop.time = requireClock(body.time);
+    stop.title = requireText(body.title, 1, 60, "請填名稱");
+    stop.time = requireClock(body.time, body.category !== "住宿");
     stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     stop.category = requireStopCategory(body.category);
     return trip;
@@ -292,8 +304,14 @@ export async function patchStop(body: Record<string, unknown>): Promise<HubState
 export async function deleteStop(body: Record<string, unknown>): Promise<HubState> {
   const { room, person } = await context();
   const doc = await mutateTrip((trip) => {
+    const id = typeof body.id === "string" ? body.id : "";
+    const seeded = SEEDED_STAYS.some((stay) => stay.id === id);
     const before = trip.stops.length;
-    trip.stops = trip.stops.filter((item) => item.id !== body.id);
+    trip.stops = trip.stops.filter((item) => item.id !== id);
+    if (seeded) {
+      trip.hiddenSeeds = [...new Set([...(trip.hiddenSeeds ?? []), id])];
+      return trip;
+    }
     if (trip.stops.length === before) throw new AppError("找不到這個行程", 404);
     return trip;
   });
@@ -392,9 +410,18 @@ export async function postExpense(body: Record<string, unknown>): Promise<HubSta
       const toId = idByName(room, body.to);
       const cents = requireInt(body.cents, 1, 100_000_000, "金額不正確");
       if (fromId === toId) throw new AppError("不能結給自己", 400);
+      if (!canSettleTransfer(person.id, fromId, toId)) throw new AppError("只能結自己的帳", 403);
       trip.settlements.push({ id: randomUUID(), fromId, toId, cents, createdAt: new Date().toISOString() });
       return trip;
     }
+    if (body.op === "toggle-settled") {
+      const current = trip.expenses.find((item) => item.id === body.id);
+      if (!current) throw new AppError("找不到這筆帳", 404);
+      if (typeof body.settled !== "boolean") throw new AppError("請再試一次", 400);
+      current.settled = body.settled;
+      return trip;
+    }
+    if (body.op === "settle-trip") throw new AppError("無法操作", 400);
     if (trip.expenses.length >= 400) throw new AppError("帳太長了", 400);
     trip.expenses.push(expenseFrom(room, body, new Date().toISOString(), randomUUID()));
     return trip;
@@ -408,6 +435,7 @@ export async function patchExpense(body: Record<string, unknown>): Promise<HubSt
     const current = trip.expenses.find((item) => item.id === body.id);
     if (!current) throw new AppError("找不到這筆帳", 404);
     const next = expenseFrom(room, body, current.createdAt, current.id);
+    next.settled = current.settled === true;
     trip.expenses[trip.expenses.indexOf(current)] = next;
     return trip;
   });
@@ -503,7 +531,7 @@ export async function postWheel(body: Record<string, unknown>): Promise<{ hub: H
     const memberIds = idsByNames(room, body.members, "請選參加的人");
     if (memberIds.length < 2) throw new AppError("至少兩個人才抽得起來", 400);
     if (trip.draws.length >= 80) trip.draws.shift();
-    const winnerId = memberIds[Math.floor(Math.random() * memberIds.length)] ?? memberIds[0];
+    const winnerId = pickWinnerId(memberIds);
     const draw: Draw = { id: randomUUID(), topic, memberIds, winnerId, createdAt: new Date().toISOString() };
     trip.draws.push(draw);
     winner = room.participants.find((entry) => entry.id === winnerId)?.nickname ?? "";

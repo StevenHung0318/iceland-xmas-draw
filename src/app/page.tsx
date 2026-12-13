@@ -6,7 +6,7 @@ import { isPreviewMode } from "@/lib/keys";
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<p className="px-5 pt-16 text-center text-sm text-[#e7c87e]">冰島團</p>}>
+    <Suspense fallback={<p className="px-5 pt-16 text-center text-sm text-[#e7c87e]">Tripola</p>}>
       <PreviewApp />
     </Suspense>
   );

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { EVENT_CAPACITY, EVENT_CODE, ensureEvent } from "./event";
 import { readEventPid } from "./event-session";
 import { AppError } from "./errors";
-import { seedGear, setMyClaim, setMyPacked } from "./gear";
+import { setMyClaim, setMyPacked, type GearItem } from "./gear";
 import type { Draw, Expense, Memory, Note, Settlement, TripDoc } from "./hub-types";
 import { hashPin } from "./pin";
 import { PREVIEW_PHOTO_AURORA, PREVIEW_PHOTO_SNOW } from "./preview-photos";
@@ -54,7 +54,19 @@ function pid(ids: Record<string, string>, name: PreviewMember): string {
 }
 
 export function buildPreviewActivities(ids: Record<PreviewMember, string>): Pick<TripDoc, "gear" | "expenses" | "settlements" | "memories" | "draws" | "notes"> {
-  let gear = seedGear();
+  let gear: GearItem[] = [
+    { id: "gear:adapter", name: "歐規圓孔轉接頭", category: "電子＆充電", targetQty: 3, unit: "個", note: "三孔多孔佳", proposedBy: null, claims: [] },
+    { id: "gear:strip", name: "多孔延長線", category: "電子＆充電", targetQty: 2, unit: "條", note: null, proposedBy: null, claims: [] },
+    { id: "gear:car", name: "車用快充＋充電線", category: "電子＆充電", targetQty: 2, unit: "組", note: null, proposedBy: null, claims: [] },
+    { id: "gear:noodle", name: "台灣泡麵", category: "飲食＆生活", targetQty: 10, unit: "碗", note: null, proposedBy: null, claims: [] },
+    { id: "gear:bottle", name: "保溫瓶 / 悶燒罐", category: "飲食＆生活", targetQty: 2, unit: "個", note: null, proposedBy: null, claims: [] },
+    { id: "gear:bags", name: "夾鏈袋與環保購物袋", category: "飲食＆生活", targetQty: 2, unit: "組", note: null, proposedBy: null, claims: [] },
+    { id: "gear:meds", name: "綜合感冒與腸胃常備藥", category: "藥品＆應急", targetQty: 1, unit: "組", note: null, proposedBy: null, claims: [] },
+    { id: "gear:heat", name: "暖暖包（貼式＋手握）", category: "保暖＆衣物", targetQty: 30, unit: "片", note: null, proposedBy: null, claims: [] },
+    { id: "gear:motion", name: "暈車藥", category: "藥品＆應急", targetQty: 1, unit: "盒", note: null, proposedBy: null, claims: [] },
+    { id: "gear:tripod", name: "雪地腳架（拍極光用）", category: "其他", targetQty: 1, unit: "支", note: null, proposedBy: null, claims: [] },
+    { id: "gear:power", name: "高容量行動電源", category: "電子＆充電", targetQty: 2, unit: "顆", note: null, proposedBy: null, claims: [] },
+  ];
   const take = (gearId: string, name: PreviewMember, qty: number, packed = false) => {
     const index = gear.findIndex((item) => item.id === gearId);
     if (index < 0) return;

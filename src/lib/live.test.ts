@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chaseLine, cloudWord, firstNightCloud, forecastPeak, kpVerdict, latestKp, roadVerdict, viewingChance } from "./live";
+import { formatCelsius } from "./format";
+import { auroraDetail, chaseLine, cloudWord, firstNightCloud, forecastPeak, kpInWindow, kpVerdict, latestKp, LIVE_TTL_MS, openMeteoParams, roadVerdict, viewingChance } from "./live";
 
 test("Kp verdicts use plain Traditional Chinese", () => {
   assert.equal(kpVerdict(1.2), "平靜");
@@ -59,6 +60,39 @@ test("viewing chance stays plain and honest", () => {
   for (const view of [thick, partial, clear, quiet]) {
     assert.equal(JSON.stringify(view).includes("Kp"), false);
   }
+});
+
+test("Kp outside the selected night is not reused", () => {
+  const payload = [
+    ["time_tag", "Kp"],
+    ["2026-12-14 18:00:00", "1.33"],
+    ["2026-12-21 19:00:00", "5.00"],
+  ];
+  const night = Date.parse("2026-12-21T19:00:00Z");
+  assert.equal(kpInWindow(payload, night - 3600_000, night + 3600_000), 5);
+  assert.equal(kpInWindow(payload, Date.parse("2026-12-28T00:00:00Z"), Date.parse("2026-12-28T06:00:00Z")), null);
+  assert.equal(LIVE_TTL_MS, 60 * 60 * 1000);
+});
+
+test("temperatures are requested and labeled in Celsius", () => {
+  const params = openMeteoParams();
+  assert.equal(params.get("temperature_unit"), "celsius");
+  assert.equal(params.get("wind_speed_unit"), "ms");
+  assert.equal(params.get("hourly")?.includes("temperature_2m"), true);
+  assert.equal(params.get("hourly")?.includes("precipitation_probability"), true);
+  assert.equal(params.get("daily")?.includes("temperature_2m_max"), true);
+  assert.equal(params.get("temperature_unit")?.includes("fahrenheit"), false);
+  assert.equal(formatCelsius(-11), "-11°C");
+  assert.equal(formatCelsius(0.4), "0°C");
+  assert.equal(formatCelsius(3.6), "4°C");
+});
+
+test("aurora detail keeps Kp and cloud off the main sentence", () => {
+  const detail = auroraDetail(3.7, 12);
+  assert.equal(detail.kp, "NOAA Kp 3.7");
+  assert.equal(detail.cloud, "雲量 12%");
+  assert.equal(detail.note.includes("穿暖出門"), false);
+  assert.equal(auroraDetail(null, null).kp, "NOAA Kp 尚無");
 });
 
 test("chase line prefers a clear sky and tells you to stay in when it is overcast", () => {
