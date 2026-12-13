@@ -357,30 +357,32 @@ function AddPersonal({
     setOpen(false);
   }
 
-  if (!open) {
-    return (
+  return (
+    <>
       <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setOpen(true)}>
         ＋ 新增個人物品
       </button>
-    );
-  }
-
-  return (
-    <form className="hub-card p-4" onSubmit={(event) => void submit(event)}>
-      <label className="label" htmlFor="pack-title">物品</label>
-      <input id="pack-title" className="field" maxLength={24} value={title} onChange={(event) => setTitle(event.target.value)} required />
-      <div className="choice-row mt-3">
-        {PACK_CATEGORIES.map((item) => (
-          <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>
-            {item}
-          </button>
-        ))}
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" className="btn btn-line" onClick={() => setOpen(false)}>取消</button>
-        <button className="btn btn-ink" type="submit" disabled={pending}>{pending ? "…" : "加入"}</button>
-      </div>
-    </form>
+      {open ? (
+        <Modal title="新增個人物品" onClose={() => setOpen(false)}>
+          <form onSubmit={(event) => void submit(event)}>
+            <label className="label" htmlFor="pack-title">物品</label>
+            <input id="pack-title" className="field" maxLength={24} value={title} onChange={(event) => setTitle(event.target.value)} required />
+            <p className="label mt-3">分類</p>
+            <div className="choice-row">
+              {PACK_CATEGORIES.map((item) => (
+                <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>
+                  {item}
+                </button>
+              ))}
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="btn btn-line" onClick={() => setOpen(false)}>取消</button>
+              <button className="btn btn-ink" type="submit" disabled={pending}>{pending ? "…" : "加入"}</button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
