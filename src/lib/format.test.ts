@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { noteLink } from "./format";
-import { FLIGHT_GROUPS, mergeSeededStays, PLAN_CATEGORIES, SEEDED_STAYS, TIME_SLOTS } from "./trip-data";
+import { FLIGHT_GROUPS, mergeSeededStays, PLAN_CATEGORIES, SEEDED_STAYS, TIME_SLOTS, TRIP_NAME, tripDateSpan } from "./trip-data";
 
 test("a note link is pulled out so the row can show an icon", () => {
   assert.deepEqual(noteLink(null), { text: "", href: null });
@@ -48,6 +48,11 @@ test("the Hekla stay is prefilled until it is removed", () => {
   assert.equal(mergeSeededStays<{ id: string }>([], [stay.id]).some((stop) => stop.id === stay.id), false);
   const saved = { id: stay.id, title: "改過的小屋" };
   assert.equal(mergeSeededStays([saved], undefined)[0]?.title, "改過的小屋");
+});
+
+test("the entry screen names the trip from the itinerary dates", () => {
+  assert.equal(TRIP_NAME, "北歐冰島之旅");
+  assert.equal(tripDateSpan(), "2026/12/20 – 2027/1/5");
 });
 
 test("itinerary times are half-hour slots and lodging is not a plan category", () => {

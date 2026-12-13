@@ -189,6 +189,20 @@ export const ITINERARY: { id: string; title: string; hint: string; dates: string
 ];
 
 export const TRIP_DATE_SET = new Set(ITINERARY.flatMap((section) => section.dates));
+export const TRIP_NAME = "北歐冰島之旅";
+
+function slashDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return `${year}/${month}/${day}`;
+}
+
+/** First and last day on the itinerary, without a leading zero. */
+export function tripDateSpan(): string {
+  const dates = uniqueTripDates();
+  const first = dates[0] ?? "2026-12-20";
+  const last = dates[dates.length - 1] ?? first;
+  return `${slashDate(first)} – ${slashDate(last)}`;
+}
 export const HINGE_DATE = "2026-12-26";
 
 /** 12/26 sits in both the Finland and Iceland lists. The switcher shows it once. */
