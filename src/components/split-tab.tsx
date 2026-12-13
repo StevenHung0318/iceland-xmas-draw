@@ -255,43 +255,60 @@ function ExpenseSheet({
 
   const eachShare = preview !== null && split.length > 0 ? Math.round(preview / split.length) : null;
   const ready = Number(amount) > 0 && title.trim().length > 0 && split.length > 0 && (mode === "equal" || Math.abs(remaining) < 0.02);
+  const everyone = hub.people.map((person) => person.nickname);
+  const allOn = everyone.length > 0 && everyone.every((name) => split.includes(name));
+  const mark = currency === "TWD" ? "NT$" : currency === "EUR" ? "€" : "kr";
 
   return (
     <Modal title="記一筆" onClose={onClose} testId="expense-modal">
-      <form onSubmit={(event) => void submit(event)}>
+      <form className="expense-sheet" onSubmit={(event) => void submit(event)}>
         <div className="currency-seg" role="group" aria-label="幣別">
           {CURRENCIES.map((item) => (
             <button key={item} type="button" className={currency === item ? "is-on" : undefined} onClick={() => setCurrency(item)}>{item}</button>
           ))}
         </div>
-        <label className="amount-box mt-3" htmlFor="sheet-amount">
-          <input id="sheet-amount" inputMode="decimal" placeholder="輸入金額" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <label className="amount-hero mt-3" htmlFor="sheet-amount">
+          <span className="amount-mark">{mark}</span>
+          <input
+            id="sheet-amount"
+            inputMode="decimal"
+            placeholder="0"
+            value={amount}
+            style={{ width: `calc(${Math.max(amount.length, 1)}ch + 4px)` }}
+            onChange={(event) => setAmount(event.target.value)}
+          />
         </label>
-        {currency !== "TWD" && preview !== null ? <p className="mt-2 text-center text-sm font-bold text-[#13221c]">約折合 {formatTwd(preview)}</p> : null}
-        <label className="label mt-4" htmlFor="sheet-title">項目名稱</label>
+        {currency !== "TWD" && preview !== null ? <p className="mt-2 text-center text-sm font-bold text-[#4b5b53]">約折合 {formatTwd(preview)}</p> : null}
+        <label className="label mt-5" htmlFor="sheet-title">項目名稱</label>
         <input id="sheet-title" className="field" maxLength={24} placeholder="例如：超市採買、加油、晚餐" value={title} onChange={(event) => setTitle(event.target.value)} />
-        <p className="label mt-4">誰先付</p>
-        <div className="people-picks">
+        <p className="label mt-5">誰先付</p>
+        <div className="member-grid">
           {hub.people.map((person) => (
-            <button key={person.nickname} type="button" className={payer === person.nickname ? "person-pick is-on" : "person-pick"} aria-pressed={payer === person.nickname} onClick={() => setPayer(person.nickname)}>
-              <Avatar person={person} size={28} />
-              {person.nickname}
+            <button key={person.nickname} type="button" className={payer === person.nickname ? "member-tile is-on" : "member-tile"} aria-pressed={payer === person.nickname} onClick={() => setPayer(person.nickname)}>
+              <span className="member-face"><Avatar person={person} size={36} /></span>
+              <span>{person.nickname}</span>
             </button>
           ))}
         </div>
-        <div className="mt-4 flex items-center justify-between gap-2">
+        <div className="mt-5 flex items-center justify-between gap-2">
           <p className="label mb-0">分攤給誰</p>
-          <button type="button" className="ghost-chip" onClick={() => setSplit(hub.people.map((person) => person.nickname))}>全選</button>
+          <button
+            type="button"
+            className="text-action"
+            onClick={() => setSplit(allOn ? [] : everyone)}
+          >
+            {split.length === 0 ? "全選" : allOn ? `已選 ${split.length} 人 · 清除` : `已選 ${split.length} 人 · 全選`}
+          </button>
         </div>
-        <div className="currency-seg mt-2" role="group" aria-label="分攤方式">
+        <div className="currency-seg is-pair mt-2" role="group" aria-label="分攤方式">
           <button type="button" className={mode === "equal" ? "is-on" : undefined} onClick={() => setMode("equal")}>平均分攤</button>
           <button type="button" className={mode === "custom" ? "is-on" : undefined} onClick={() => setMode("custom")}>自訂金額</button>
         </div>
-        <div className="people-picks mt-3">
+        <div className="member-grid mt-3">
           {hub.people.map((person) => (
-            <button key={person.nickname} type="button" className={split.includes(person.nickname) ? "person-pick is-on" : "person-pick"} aria-pressed={split.includes(person.nickname)} onClick={() => toggle(person.nickname)}>
-              <Avatar person={person} size={28} />
-              {person.nickname}
+            <button key={person.nickname} type="button" className={split.includes(person.nickname) ? "member-tile is-on" : "member-tile"} aria-pressed={split.includes(person.nickname)} onClick={() => toggle(person.nickname)}>
+              <span className="member-face"><Avatar person={person} size={36} /></span>
+              <span>{person.nickname}</span>
             </button>
           ))}
         </div>

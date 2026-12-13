@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 export function Modal({
   title,
@@ -13,7 +14,10 @@ export function Modal({
   onClose: () => void;
   testId?: string;
 }) {
+  const [mounted, setMounted] = useState(false);
+
   useEffect(() => {
+    setMounted(true);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -21,8 +25,10 @@ export function Modal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#071610]/70 px-4 pb-6 pt-16 sm:items-center" role="presentation" onClick={onClose}>
+  if (!mounted) return null;
+
+  return createPortal(
+    <div className="modal-scrim" role="presentation" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -39,6 +45,7 @@ export function Modal({
         </div>
         <div className="mt-3 text-[15px] leading-7">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
