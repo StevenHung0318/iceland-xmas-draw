@@ -6,8 +6,8 @@ import { ApiError } from "@/lib/client";
 import { formatCelsius, noteLink } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
 import { auroraDetail, type DayLive } from "@/lib/live";
-import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, TIME_SLOTS, uniqueTripDates, type FlightLeg, type StopCategory } from "@/lib/trip-data";
-import { flightCountdown, flightDeck, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
+import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, TIME_SLOTS, uniqueTripDates, type FlightLeg } from "@/lib/trip-data";
+import { flightCountdown, flightDeck, flightDetailsOpen, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
 import { ProfileButton } from "./profile-button";
 
@@ -99,7 +99,7 @@ function useDayLive(date: string, placeId: string) {
         });
     };
     load();
-    const id = window.setInterval(load, 15 * 60 * 1000);
+    const id = window.setInterval(load, 60 * 60 * 1000);
     return () => {
       stop = true;
       window.clearInterval(id);
@@ -261,8 +261,22 @@ function AuroraCard({ label, aurora, report }: { label: string; aurora: boolean;
           </svg>
         </button>
       </div>
-      <p className="chance">{percent}</p>
-      <p className="m-0 text-sm font-bold text-[#13221c]">看到極光機率</p>
+      {report?.percent === null || report?.percent === undefined ? (
+        <>
+          <p className="m-0 mt-2 font-serif text-2xl leading-snug text-[#13221c]">{report?.kp === null || report?.kp === undefined ? "這天還沒有極光指數" : "雲量還沒進預報"}</p>
+          <p className="mt-1 text-sm font-bold text-[#4b5b53]">
+            {report?.kp === null || report?.kp === undefined
+              ? "NOAA 大約只預報 3 天，所以不拿今晚的指數來估這一晚。"
+              : "有這一晚的 Kp，但雲量還沒有，先不估看到機率。"}
+            {report?.cloud === null || report?.cloud === undefined ? "" : ` 雲量 ${Math.round(report.cloud)}%。`}
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="chance">{percent}</p>
+          <p className="m-0 text-sm font-bold text-[#13221c]">看到極光機率</p>
+        </>
+      )}
       {open ? (
         <>
           <button type="button" className="aurora-scrim" aria-label="關閉" onClick={() => setOpen(false)} />
@@ -348,7 +362,7 @@ function FlightDeck({ now }: { now: number }) {
   const [pin, setPin] = useState<{ mode: typeof auto.mode; open: boolean } | null>(null);
   const [tab, setTab] = useState<FlightTab | null>(null);
   const pinned = pin?.mode === auto.mode ? pin : null;
-  const open = pinned ? pinned.open : auto.mode === "outbound" || auto.mode === "return";
+  const open = pinned ? pinned.open : flightDetailsOpen(auto.mode);
   const active = pinned || pin === null ? (tab ?? auto.tab) : auto.tab;
   if (auto.mode === "done") return null;
   const outbound = FLIGHT_GROUPS.find((group) => group.title.startsWith("去程"));
@@ -465,7 +479,8 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("09:00");
   const [note, setNote] = useState("");
-  const [category, setCategory] = useState<Exclude<StopCategory, "住宿">>("景點");
+  const [category, setCategory] = useState<(typeof PLAN_CATEGORIES)[number] | "自訂">("景點");
+  const [customCategory, setCustomCategory] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const stops = hub?.stops.filter((stop) => stop.date === date) ?? [];
@@ -478,11 +493,18 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
     setPending(true);
     setError(null);
     try {
-      onHub(await saveHub("/api/hub/stops", { date, title, time, note, category }));
+      const label = category === "自訂" ? customCategory.trim() : category;
+      if (!label) {
+        setError("請填分類");
+        setPending(false);
+        return;
+      }
+      onHub(await saveHub("/api/hub/stops", { date, title, time, note, category: label }));
       setTitle("");
       setTime("09:00");
       setNote("");
       setCategory("景點");
+      setCustomCategory("");
       setOpen(false);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "請再試一次");
@@ -544,7 +566,11 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
               {PLAN_CATEGORIES.map((item) => (
                 <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>{item}</button>
               ))}
+              <button type="button" className={category === "自訂" ? "choice is-on" : "choice"} onClick={() => setCategory("自訂")}>自訂</button>
             </div>
+            {category === "自訂" ? (
+              <input className="field mt-2" maxLength={6} aria-label="自訂分類" placeholder="例如極光" value={customCategory} onChange={(event) => setCustomCategory(event.target.value)} required />
+            ) : null}
             <label className="label mt-2" htmlFor={`note-${date}`}>備註或連結</label>
             <input id={`note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
             {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}

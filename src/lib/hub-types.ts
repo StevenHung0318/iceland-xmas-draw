@@ -1,6 +1,6 @@
 import type { GearCategory, GearStatus, GearSummary, PackCategory, SyncedGear, GearItem, PackItem } from "./gear";
 import type { Currency } from "./settlement";
-import type { ExpenseCategory, StopCategory } from "./trip-data";
+import type { ExpenseCategory } from "./trip-data";
 
 export type PublicPerson = {
   nickname: string;
@@ -83,7 +83,7 @@ export type HubState = {
   finale: boolean;
   me: PublicPerson & { isHost: boolean };
   people: PublicPerson[];
-  stops: { id: string; date: string; title: string; time: string | null; note: string | null; category: StopCategory }[];
+  stops: { id: string; date: string; title: string; time: string | null; note: string | null; category: string }[];
   gear: PublicGearItem[];
   gearSummary: GearSummary;
   syncedGear: SyncedGear[];
@@ -125,7 +125,7 @@ export type Stop = {
   title: string;
   time: string | null;
   note: string | null;
-  category: StopCategory;
+  category: string;
 };
 
 export type Expense = {

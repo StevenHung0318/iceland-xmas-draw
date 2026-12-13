@@ -55,7 +55,9 @@ export const CORRIDORS = [
 ] as const;
 
 const NIGHT_HOURS = new Set([21, 22, 23, 0, 1, 2, 3]);
-const TTL_MS = 15 * 60 * 1000;
+/** Weather, aurora, and road readings are reused for one hour. */
+export const LIVE_TTL_MS = 60 * 60 * 1000;
+const TTL_MS = LIVE_TTL_MS;
 
 let cache: { at: number; data: LiveReport } | null = null;
 
@@ -93,7 +95,7 @@ export function auroraDetail(kp: number | null, cloud: number | null): { kp: str
   return {
     kp: kp === null ? "NOAA Kp 尚無" : `NOAA Kp ${kp.toFixed(1)}`,
     cloud: cloud === null ? "雲量尚無" : `雲量 ${Math.round(cloud)}%`,
-    note: "看到機率看今晚雲量與地磁指數，雲越厚越低。",
+    note: "看到機率只用這一晚的雲量，配上 NOAA 對同一晚的 Kp。指數大約只預報 3 天。",
   };
 }
 
@@ -169,6 +171,34 @@ export function latestKp(payload: unknown): number | null {
     if (value !== null) return Math.round(value * 10) / 10;
   }
   return null;
+}
+
+/**
+ * Peak Kp whose timestamp falls inside `[startMs, endMs]`.
+ * Returns null when the file has no row for that window, so a later night
+ * is not filled in with tonight's Kp.
+ */
+export function kpInWindow(payload: unknown, startMs: number, endMs: number): number | null {
+  if (!Array.isArray(payload)) return null;
+  let peak: number | null = null;
+  for (const row of payload) {
+    const { time, value } = kpRow(row);
+    if (value === null || !time || time === "time_tag") continue;
+    const stamp = time.replace(" ", "T");
+    const ms = Date.parse(stamp.endsWith("Z") ? stamp : `${stamp}Z`);
+    if (!Number.isFinite(ms) || ms < startMs || ms > endMs) continue;
+    peak = peak === null ? value : Math.max(peak, value);
+  }
+  return peak === null ? null : Math.round(peak * 10) / 10;
+}
+
+export function nightWindow(date: string, offsetSeconds: number): { start: number; end: number } {
+  const [year, month, day] = date.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+  return {
+    start: Date.parse(`${date}T21:00:00Z`) - offsetSeconds * 1000,
+    end: Date.parse(`${next}T03:00:00Z`) - offsetSeconds * 1000,
+  };
 }
 
 /** Highest forecast Kp inside the next `hours` hours. Times in the file are UTC. */
@@ -342,12 +372,15 @@ export async function getDayLive(date: string, placeId: string | null, now = Dat
     ]);
     const meteo = meteoResult.status === "fulfilled" ? meteoResult.value as Meteo : undefined;
     const currentKp = kpResult.status === "fulfilled" ? latestKp(kpResult.value) : null;
-    const tonightKp = forecastResult.status === "fulfilled" ? forecastPeak(forecastResult.value, now) : null;
     if (!meteo && currentKp === null) throw new Error("live empty");
-    const solar = tonightKp ?? currentKp;
     const dated = forecastForDate(place.id, meteo, date, now);
     const cloud = nightCloudFor(meteo?.hourly?.time ?? [], meteo?.hourly?.cloud_cover ?? [], dated.shownDate);
-    const view = place.aurora ? viewingChance(solar, cloud) : null;
+    const offset = typeof meteo?.utc_offset_seconds === "number" ? meteo.utc_offset_seconds : 0;
+    const night = nightWindow(dated.shownDate, offset);
+    const forecastKp = forecastResult.status === "fulfilled" ? kpInWindow(forecastResult.value, night.start, night.end) : null;
+    const observedKp = kpResult.status === "fulfilled" ? kpInWindow(kpResult.value, night.start, night.end) : null;
+    const nightKp = forecastKp === null ? observedKp : observedKp === null ? forecastKp : Math.max(forecastKp, observedKp);
+    const view = place.aurora && nightKp !== null ? viewingChance(nightKp, cloud) : null;
     const current = meteo?.current;
     const reading: RoadReading = {
       tempC: num(current?.temperature_2m),
@@ -371,7 +404,7 @@ export async function getDayLive(date: string, placeId: string | null, now = Dat
       shownDate: dated.shownDate,
       limited: dated.limited,
       place,
-      kp: solar,
+      kp: nightKp,
       cloud,
       percent: view?.percent ?? null,
       forecast: dated.forecast,

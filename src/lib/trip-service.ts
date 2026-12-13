@@ -25,7 +25,7 @@ import { isPreviewMode } from "./keys";
 import { renameMe } from "./service";
 import { getStore } from "./store";
 import { isCurrency } from "./settlement";
-import { isExpenseCategory, isStopCategory, TRIP_DATE_SET } from "./trip-data";
+import { isExpenseCategory, parseStopCategory, TRIP_DATE_SET } from "./trip-data";
 import { surpriseOpen, tripPhase } from "./trip-phase";
 import type { Participant, RoomDoc } from "./types";
 import { optionalText, requireText, sameName } from "./validate";
@@ -58,7 +58,7 @@ function normalize(doc: TripDoc): TripDoc {
   }));
   loose.stops = (loose.stops ?? []).map((stop) => ({
     ...stop,
-    category: isStopCategory(String(stop.category ?? "")) ? stop.category : "景點",
+    category: parseStopCategory(stop.category) ?? "景點",
   }));
   loose.packing ??= {};
   loose.expenses = (loose.expenses ?? []).map((expense) => ({
@@ -173,9 +173,10 @@ function requireTripDate(input: unknown): string {
   return input;
 }
 
-function requireStopCategory(input: unknown): Stop["category"] {
-  if (typeof input !== "string" || !isStopCategory(input)) throw new AppError("請選分類", 400);
-  return input;
+function requireStopCategory(input: unknown): string {
+  const category = parseStopCategory(input);
+  if (!category) throw new AppError("請選分類", 400);
+  return category;
 }
 
 function idByName(room: RoomDoc, input: unknown): string {

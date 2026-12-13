@@ -2,10 +2,10 @@ import type { NextRequest } from "next/server";
 
 import { AppError, isAppError } from "./errors";
 
-export function json(data: unknown, status = 200) {
+export function json(data: unknown, status = 200, cacheSeconds = 0) {
   return Response.json(data, {
     status,
-    headers: { "Cache-Control": "no-store" },
+    headers: { "Cache-Control": cacheSeconds > 0 ? `private, max-age=${cacheSeconds}` : "no-store" },
   });
 }
 

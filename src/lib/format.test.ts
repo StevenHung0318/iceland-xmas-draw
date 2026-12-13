@@ -17,5 +17,5 @@ test("itinerary times are half-hour slots and lodging is not a plan category", (
   assert.equal(TIME_SLOTS[1], "00:30");
   assert.equal(TIME_SLOTS.at(-1), "23:30");
   assert.equal(TIME_SLOTS.includes("09:15"), false);
-  assert.equal(PLAN_CATEGORIES.includes("住宿" as never), false);
+  assert.deepEqual([...PLAN_CATEGORIES], ["景點", "吃飯", "交通"]);
 });

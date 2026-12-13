@@ -277,6 +277,7 @@ function PersonalGear({
 }) {
   return (
     <div className="mt-3 grid gap-3">
+      <AddPersonal pending={pending} onRun={onRun} />
       <p className="m-0 text-sm font-bold text-[#e7c87e]">只有你看得到</p>
       <section className="hub-card gear-bucket">
         <header className="gear-bucket-head">
@@ -334,7 +335,6 @@ function PersonalGear({
           </section>
         );
       })}
-      <AddPersonal pending={pending} onRun={onRun} />
     </div>
   );
 }

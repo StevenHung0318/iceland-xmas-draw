@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { formatCelsius } from "./format";
-import { auroraDetail, chaseLine, cloudWord, firstNightCloud, forecastPeak, kpVerdict, latestKp, openMeteoParams, roadVerdict, viewingChance } from "./live";
+import { auroraDetail, chaseLine, cloudWord, firstNightCloud, forecastPeak, kpInWindow, kpVerdict, latestKp, LIVE_TTL_MS, openMeteoParams, roadVerdict, viewingChance } from "./live";
 
 test("Kp verdicts use plain Traditional Chinese", () => {
   assert.equal(kpVerdict(1.2), "平靜");
@@ -60,6 +60,18 @@ test("viewing chance stays plain and honest", () => {
   for (const view of [thick, partial, clear, quiet]) {
     assert.equal(JSON.stringify(view).includes("Kp"), false);
   }
+});
+
+test("Kp outside the selected night is not reused", () => {
+  const payload = [
+    ["time_tag", "Kp"],
+    ["2026-12-14 18:00:00", "1.33"],
+    ["2026-12-21 19:00:00", "5.00"],
+  ];
+  const night = Date.parse("2026-12-21T19:00:00Z");
+  assert.equal(kpInWindow(payload, night - 3600_000, night + 3600_000), 5);
+  assert.equal(kpInWindow(payload, Date.parse("2026-12-28T00:00:00Z"), Date.parse("2026-12-28T06:00:00Z")), null);
+  assert.equal(LIVE_TTL_MS, 60 * 60 * 1000);
 });
 
 test("temperatures are requested and labeled in Celsius", () => {

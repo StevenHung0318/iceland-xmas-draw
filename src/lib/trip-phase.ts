@@ -20,6 +20,11 @@ export function flightDeck(now: number): { mode: FlightDeckMode; tab: FlightTab 
   return { mode: "done", tab: "back" };
 }
 
+/** Legs stay closed until the return window. The countdown is separate and stays up before departure. */
+export function flightDetailsOpen(mode: FlightDeckMode): boolean {
+  return mode === "return";
+}
+
 export function flightCountdown(now: number): { label: string; target: number } | null {
   const deck = flightDeck(now);
   if (deck.mode === "outbound") {

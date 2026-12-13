@@ -4,8 +4,18 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export const STOP_CATEGORIES = ["景點", "住宿", "吃飯", "交通", "溫泉", "購物"] as const;
 export type StopCategory = (typeof STOP_CATEGORIES)[number];
 
-/** Itinerary picker. 住宿 stays a stored category, but it has its own block. */
-export const PLAN_CATEGORIES = ["景點", "吃飯", "交通", "溫泉", "購物"] as const;
+/** Choices in the add-stop sheet. Older labels such as 溫泉 and 購物 still render. */
+export const PLAN_CATEGORIES = ["景點", "吃飯", "交通"] as const;
+
+/** A short custom label, or one of the stored categories including legacy ones. */
+export function parseStopCategory(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!text) return null;
+  if ((STOP_CATEGORIES as readonly string[]).includes(text)) return text;
+  if (/^[\u4e00-\u9fffA-Za-z0-9]{1,6}$/.test(text)) return text;
+  return null;
+}
 
 export const TIME_SLOTS = Array.from({ length: 48 }, (_, index) => {
   const hour = String(Math.floor(index / 2)).padStart(2, "0");

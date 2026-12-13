@@ -1113,6 +1113,8 @@ textarea {
   display: inline-flex;
   margin-right: 6px;
   border-radius: 999px;
+  background: #13221c;
+  color: #fffaf0;
   padding: 2px 8px;
   font-size: 12px;
   font-weight: 800;

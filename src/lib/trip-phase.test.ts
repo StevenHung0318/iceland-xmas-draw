@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { daySectionTitle, sleepsOvernight, uniqueTripDates } from "./trip-data";
-import { flightDeck, initialTripDate, OUTBOUND_ARRIVAL_AT, placeOnDate, RETURN_ARRIVAL_AT, RETURN_OPEN_AT, surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
+import { flightDeck, flightDetailsOpen, initialTripDate, OUTBOUND_ARRIVAL_AT, placeOnDate, RETURN_ARRIVAL_AT, RETURN_OPEN_AT, surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
 
 test("countdown runs until 2026-12-20 23:00 Taipei", () => {
   const phase = tripPhase(Date.parse("2026-12-20T14:59:00.000Z"));
@@ -62,6 +62,10 @@ test("the flight card stays open outbound, collapses mid-trip, and reopens befor
   assert.equal(flightDeck(RETURN_OPEN_AT).tab, "back");
   assert.equal(flightDeck(Date.parse("2027-01-04T08:00:00.000Z")).mode, "return");
   assert.equal(flightDeck(RETURN_ARRIVAL_AT).mode, "done");
+  assert.equal(flightDetailsOpen("outbound"), false);
+  assert.equal(flightDetailsOpen("collapsed"), false);
+  assert.equal(flightDetailsOpen("return"), true);
+  assert.equal(flightDetailsOpen("done"), false);
 });
 
 test("each itinerary day points at the city the group is in", () => {
