@@ -184,6 +184,26 @@ export function mySyncedGear(items: GearItem[], participantId: string): SyncedGe
   return synced;
 }
 
+/** Keep only digits while a quantity is being typed, including a fully cleared field. */
+export function numericDraft(text: string, maxDigits = 2): string {
+  return text.replace(/\D/g, "").slice(0, maxDigits);
+}
+
+/** Whole number in range, or null when the draft is empty or out of range. */
+export function parseQtyDraft(text: string, min = 1, max = 99): number | null {
+  if (!/^\d+$/.test(text)) return null;
+  const value = Number(text);
+  if (!Number.isInteger(value) || value < min || value > max) return null;
+  return value;
+}
+
+/** Compact claim control: claim, show my count, or undo a single-item claim. */
+export function claimActionLabel(mineQty: number | null, targetQty: number): string {
+  if (mineQty === null || mineQty <= 0) return "我來帶";
+  if (mineQty === 1 && targetQty === 1) return "取消";
+  return `我帶 ${mineQty}`;
+}
+
 export function packingProgress(items: { checked: boolean }[]): { done: number; total: number } {
   return { done: items.filter((item) => item.checked).length, total: items.length };
 }

@@ -3,7 +3,10 @@ import test from "node:test";
 
 import {
   canDeleteGear,
+  claimActionLabel,
   claimedQty,
+  numericDraft,
+  parseQtyDraft,
   GEAR_CATEGORIES,
   gearBadgeLabel,
   gearStatus,
@@ -170,4 +173,19 @@ test("only the proposer can delete, and not after someone else has claimed", () 
     }, "a"),
     false,
   );
+});
+
+test("a quantity draft can be cleared, and only whole numbers of at least 1 submit", () => {
+  assert.equal(numericDraft("1"), "1");
+  assert.equal(numericDraft(""), "");
+  assert.equal(numericDraft("a1b"), "1");
+  assert.equal(numericDraft("100"), "10");
+  assert.equal(parseQtyDraft(""), null);
+  assert.equal(parseQtyDraft("0"), null);
+  assert.equal(parseQtyDraft("1"), 1);
+  assert.equal(parseQtyDraft("12"), 12);
+  assert.equal(parseQtyDraft("100"), null);
+  assert.equal(claimActionLabel(null, 3), "我來帶");
+  assert.equal(claimActionLabel(1, 1), "取消");
+  assert.equal(claimActionLabel(2, 3), "我帶 2");
 });
