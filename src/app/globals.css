@@ -3082,43 +3082,56 @@ button.transfer-row:active {
 
 .nordic-sky {
   position: relative;
-  height: 250px;
+  height: 188px;
   margin-top: 16px;
   overflow: hidden;
   border-radius: 20px;
   background:
-    radial-gradient(ellipse at 50% 120%, rgba(231, 200, 126, 0.18), transparent 42%),
-    radial-gradient(ellipse at 50% 0%, #1c4a3a, #07140f 68%);
+    radial-gradient(ellipse at 50% 100%, rgba(231, 200, 126, 0.16), transparent 46%),
+    linear-gradient(180deg, #12352a 0%, #0f241c 58%, #0c1c16 100%);
 }
 
-.aurora-band {
+.sky-stars,
+.aurora-ribbons,
+.snow-hill {
   position: absolute;
-  left: -30%;
-  width: 160%;
+  pointer-events: none;
+}
+
+.sky-stars {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.aurora-ribbons {
+  top: 0;
+  left: -8%;
+  width: 116%;
+  height: 118px;
+}
+
+.aurora-ribbon {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aurora-ribbon 16s ease-in-out infinite alternate;
+}
+
+.aurora-ribbon.is-b {
+  animation-duration: 20s;
+  animation-direction: alternate-reverse;
+}
+
+.aurora-ribbon.is-c {
+  animation-duration: 24s;
+}
+
+.snow-hill {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
   height: 64px;
-  border-radius: 50%;
-  opacity: 0.8;
-  filter: blur(6px);
-  will-change: transform;
-}
-
-.aurora-band.is-a {
-  top: 28px;
-  background: linear-gradient(90deg, transparent, rgba(94, 255, 178, 0.2), #7dffe0 30%, #7ec8ff 55%, transparent);
-  animation: aurora-drift 7s ease-in-out infinite alternate;
-}
-
-.aurora-band.is-b {
-  top: 58px;
-  background: linear-gradient(90deg, transparent, rgba(231, 200, 126, 0.15), #b7ffd8 40%, transparent);
-  animation: aurora-drift 9s ease-in-out infinite alternate-reverse;
-}
-
-.aurora-band.is-c {
-  top: 18px;
-  height: 36px;
-  background: linear-gradient(90deg, transparent, rgba(126, 200, 255, 0.35), transparent 70%);
-  animation: aurora-drift 11s ease-in-out infinite alternate;
 }
 
 .flake {
@@ -3138,58 +3151,21 @@ button.transfer-row:active {
 .gift {
   position: absolute;
   left: 50%;
-  top: 58%;
-  width: 92px;
-  height: 78px;
-  transform: translate(-50%, -50%);
+  bottom: 18px;
+  width: 112px;
+  height: 102px;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 10px 12px rgba(8, 18, 14, 0.45));
 }
 
 .nordic-sky.is-shake .gift {
   animation: gift-wiggle 0.42s ease-in-out infinite;
 }
 
-.gift-body {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 52px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #c93333, #8e1515);
-  box-shadow: inset 0 0 0 3px rgba(255, 250, 240, 0.2);
-}
-
-.gift-body::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 12px;
-  height: 100%;
-  transform: translateX(-50%);
-  background: #e7c87e;
-}
-
-.gift-lid {
-  position: absolute;
-  left: -4px;
-  right: -4px;
-  top: 8px;
-  height: 22px;
-  border-radius: 6px;
-  background: #e7c87e;
-}
-
-.gift-bow {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 18px;
-  height: 18px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: #fffaf0;
-  box-shadow: -16px 6px 0 -4px #fffaf0, 16px 6px 0 -4px #fffaf0;
+.draw-cta.btn:disabled {
+  opacity: 1;
+  background: #e4d2a4;
+  color: #2a2118;
 }
 
 .gift-reveal {
@@ -3227,9 +3203,9 @@ button.transfer-row:active {
   line-height: 1.1;
 }
 
-@keyframes aurora-drift {
-  from { transform: translateX(-4%) skewX(-10deg); }
-  to { transform: translateX(8%) skewX(8deg); }
+@keyframes aurora-ribbon {
+  from { transform: translateX(-8px); }
+  to { transform: translateX(10px); }
 }
 
 @keyframes snow-fall {
@@ -3238,8 +3214,8 @@ button.transfer-row:active {
 }
 
 @keyframes gift-wiggle {
-  0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
-  50% { transform: translate(-50%, -58%) rotate(-7deg); }
+  0%, 100% { transform: translateX(-50%) rotate(0deg); }
+  50% { transform: translateX(-50%) translateY(-7px) rotate(-6deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3251,7 +3227,7 @@ button.transfer-row:active {
   .confetti i,
   .capsule-shell,
   .capsule-reveal,
-  .aurora-band,
+  .aurora-ribbon,
   .flake,
   .gift,
   .gift-reveal {
