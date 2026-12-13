@@ -7,12 +7,12 @@ import {
   GEAR_CATEGORIES,
   gearBadgeLabel,
   gearStatus,
-  isGearCategory,
   maxMineQty,
   mySyncedGear,
   normalizeGearCategory,
   packingProgress,
   seedGear,
+  seedPacking,
   setMyClaim,
   setMyPacked,
   summarizeGear,
@@ -57,9 +57,28 @@ test("one person bringing the whole target counts as ready", () => {
   assert.equal(done.mine, 0);
 });
 
+function sampleGear(overrides: Partial<GearItem> = {}): GearItem {
+  return {
+    id: "gear:sample",
+    name: "樣品",
+    category: "其他",
+    targetQty: 3,
+    unit: "個",
+    note: null,
+    proposedBy: null,
+    claims: [],
+    ...overrides,
+  };
+}
+
+test("a fresh trip does not invent packing items", () => {
+  assert.deepEqual(seedGear(), []);
+  assert.deepEqual(seedPacking(), []);
+});
+
 test("a claim cannot push the group past the target", () => {
   const item: GearItem = {
-    ...seedGear()[0],
+    ...sampleGear(),
     claims: [{ participantId: "b", qty: 2, packed: false }],
   };
   assert.equal(maxMineQty(item.targetQty, item.claims, "a"), 1);
@@ -73,7 +92,7 @@ test("a claim cannot push the group past the target", () => {
 
 test("stepping your own claim keeps the packed flag and zero removes it", () => {
   const item: GearItem = {
-    ...seedGear()[3],
+    ...sampleGear({ targetQty: 10 }),
     claims: [{ participantId: "a", qty: 4, packed: true }],
   };
   const less = setMyClaim(item, "a", 3);
@@ -84,11 +103,15 @@ test("stepping your own claim keeps the packed flag and zero removes it", () => 
 });
 
 test("personal suitcase syncs the viewer's quantity and packed toggle", () => {
-  const gear = seedGear();
+  const gear = [
+    sampleGear({ id: "gear:adapter", name: "歐規圓孔轉接頭", category: "電子＆充電", unit: "個" }),
+    sampleGear({ id: "gear:noodle", name: "台灣泡麵", category: "飲食＆生活", targetQty: 10, unit: "碗" }),
+    sampleGear({ id: "gear:heat", name: "暖暖包（貼式＋手握）", category: "保暖＆衣物", targetQty: 30, unit: "片" }),
+  ];
   gear[0] = setMyClaim(gear[0], "a", 2);
   gear[0] = setMyPacked(gear[0], "a", true)!;
-  gear[3] = setMyClaim(gear[3], "b", 4);
-  gear[7] = setMyClaim(gear[7], "a", 10);
+  gear[1] = setMyClaim(gear[1], "b", 4);
+  gear[2] = setMyClaim(gear[2], "a", 10);
 
   const synced = mySyncedGear(gear, "a");
   assert.deepEqual(synced, [
@@ -104,7 +127,7 @@ test("personal suitcase syncs the viewer's quantity and packed toggle", () => {
   assert.deepEqual(packingProgress(personal), { done: 1, total: 2 });
   assert.deepEqual(unifiedPackingProgress(synced, personal), { done: 2, total: 4 });
 
-  const unpacked = setMyPacked(gear[0], "a", false)!;
+  const unpacked = setMyPacked(gear[0]!, "a", false)!;
   const again = mySyncedGear([unpacked], "a");
   assert.equal(again[0]?.packed, false);
   assert.deepEqual(unifiedPackingProgress(again, personal), { done: 1, total: 3 });
@@ -129,7 +152,6 @@ test("stored gear categories stay readable after the bucket rename", () => {
   assert.equal(normalizeGearCategory("車用＆導航", "gear:car"), "電子＆充電");
   assert.equal(normalizeGearCategory("攝影＆其他", "gear:tripod"), "其他");
   assert.equal(normalizeGearCategory("保暖＆衣物", "gear:heat"), "保暖＆衣物");
-  for (const item of seedGear()) assert.equal(isGearCategory(item.category), true);
 });
 
 test("only the proposer can delete, and not after someone else has claimed", () => {

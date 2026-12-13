@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { seedGear, seedPacking, setMyClaim } from "./gear";
+import { setMyClaim, type GearItem, type PackItem } from "./gear";
 import { toPublicHub, toRecap } from "./hub-public";
 import type { TripDoc } from "./hub-types";
 import { toPublicNotes } from "./privacy";
@@ -46,14 +46,25 @@ function room(): RoomDoc {
 }
 
 function trip(): TripDoc {
-  const gear = seedGear();
+  const gear: GearItem[] = [
+    {
+      id: "gear:adapter",
+      name: "歐規圓孔轉接頭",
+      category: "電子＆充電",
+      targetQty: 3,
+      unit: "個",
+      note: null,
+      proposedBy: null,
+      claims: [],
+    },
+  ];
   gear[0] = setMyClaim(gear[0], "pid-a", 1);
   return {
     version: 4,
     stops: [],
     gear,
     packing: {
-      "pid-a": seedPacking(),
+      "pid-a": [{ id: "pack:base", title: "發熱衣褲", category: "洋蔥保暖穿搭", checked: false, custom: false } satisfies PackItem],
       "pid-b": [{ id: "secret-pack", title: "別人的私密行李", category: "個人用品", checked: false, custom: true }],
     },
     expenses: [],

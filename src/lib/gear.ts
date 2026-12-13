@@ -49,30 +49,10 @@ export type SyncedGear = {
 
 type Seed = Omit<GearItem, "claims">;
 
-export const GEAR_SEEDS: Seed[] = [
-  { id: "gear:adapter", name: "歐規圓孔轉接頭", category: "電子＆充電", targetQty: 3, unit: "個", note: "三孔多孔佳", proposedBy: null },
-  { id: "gear:strip", name: "多孔延長線", category: "電子＆充電", targetQty: 2, unit: "條", note: null, proposedBy: null },
-  { id: "gear:car", name: "車用快充＋充電線", category: "電子＆充電", targetQty: 2, unit: "組", note: null, proposedBy: null },
-  { id: "gear:noodle", name: "台灣泡麵", category: "飲食＆生活", targetQty: 10, unit: "碗", note: null, proposedBy: null },
-  { id: "gear:bottle", name: "保溫瓶 / 悶燒罐", category: "飲食＆生活", targetQty: 2, unit: "個", note: null, proposedBy: null },
-  { id: "gear:bags", name: "夾鏈袋與環保購物袋", category: "飲食＆生活", targetQty: 2, unit: "組", note: null, proposedBy: null },
-  { id: "gear:meds", name: "綜合感冒與腸胃常備藥", category: "藥品＆應急", targetQty: 1, unit: "組", note: null, proposedBy: null },
-  { id: "gear:heat", name: "暖暖包（貼式＋手握）", category: "保暖＆衣物", targetQty: 30, unit: "片", note: null, proposedBy: null },
-  { id: "gear:motion", name: "暈車藥", category: "藥品＆應急", targetQty: 1, unit: "盒", note: null, proposedBy: null },
-  { id: "gear:tripod", name: "雪地腳架（拍極光用）", category: "其他", targetQty: 1, unit: "支", note: null, proposedBy: null },
-  { id: "gear:power", name: "高容量行動電源", category: "電子＆充電", targetQty: 2, unit: "顆", note: null, proposedBy: null },
-];
+/** Empty on purpose. Stored lists are shown as saved; nothing is inserted when a list is missing. */
+export const GEAR_SEEDS: Seed[] = [];
 
-export const PACKING_SEEDS: Omit<PackItem, "checked" | "custom">[] = [
-  { id: "pack:base", title: "發熱衣褲", category: "洋蔥保暖穿搭" },
-  { id: "pack:shell", title: "防風防水外套", category: "洋蔥保暖穿搭" },
-  { id: "pack:wool", title: "毛帽手套圍巾", category: "洋蔥保暖穿搭" },
-  { id: "pack:boots", title: "防水雪靴", category: "雪地與極光裝備" },
-  { id: "pack:spikes", title: "冰爪", category: "雪地與極光裝備" },
-  { id: "pack:glare", title: "墨鏡與護唇膏", category: "雪地與極光裝備" },
-  { id: "pack:docs", title: "護照與國際駕照", category: "證件與金融" },
-  { id: "pack:swim", title: "泳衣（泡溫泉用）", category: "個人用品" },
-];
+export const PACKING_SEEDS: Omit<PackItem, "checked" | "custom">[] = [];
 
 export function seedGear(): GearItem[] {
   return GEAR_SEEDS.map((seed) => ({ ...seed, claims: [] }));

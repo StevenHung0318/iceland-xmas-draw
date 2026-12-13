@@ -71,7 +71,11 @@ function SharedGear({
         <FilterButton on={filter === "short"} onClick={() => setFilter("short")}>還缺 {summary.short}</FilterButton>
         <FilterButton on={filter === "mine"} onClick={() => setFilter("mine")}>我的 {summary.mine}</FilterButton>
       </div>
-      {visible.length === 0 ? <p className="hub-card px-4 py-5 text-sm font-bold text-[#4b5b53]">沒有符合的項目</p> : null}
+      {summary.total === 0 ? (
+        <p className="hub-card px-4 py-5 text-sm font-bold text-[#4b5b53]">還沒有項目，點「新增」開始準備行李</p>
+      ) : visible.length === 0 ? (
+        <p className="hub-card px-4 py-5 text-sm font-bold text-[#4b5b53]">沒有符合的項目</p>
+      ) : null}
       {GEAR_CATEGORIES.map((category) => {
         const items = visible.filter((item) => item.category === category);
         if (items.length === 0) return null;
@@ -305,8 +309,10 @@ function PersonalGear({
           </ul>
         )}
       </section>
+      {hub.packing.length === 0 ? <p className="hub-card px-4 py-5 text-sm font-bold text-[#4b5b53]">還沒有項目，點「新增」開始準備行李</p> : null}
       {PACK_CATEGORIES.map((category) => {
         const items = hub.packing.filter((item) => item.category === category);
+        if (items.length === 0) return null;
         const done = items.filter((item) => item.checked).length;
         return (
           <section key={category} className="hub-card gear-bucket">

@@ -13,8 +13,6 @@ import {
   isGearCategory,
   isPackCategory,
   normalizeGearCategory,
-  seedGear,
-  seedPacking,
   setMyClaim,
   setMyPacked,
   type PackItem,
@@ -36,7 +34,7 @@ function blankTrip(): TripDoc {
   return {
     version: 1,
     stops: [],
-    gear: seedGear(),
+    gear: [],
     packing: {},
     expenses: [],
     settlements: [],
@@ -196,7 +194,7 @@ function idsByNames(room: RoomDoc, input: unknown, empty = "請選擇分攤的�
 }
 
 function packingOf(doc: TripDoc, participantId: string): PackItem[] {
-  if (!doc.packing[participantId]) doc.packing[participantId] = seedPacking();
+  if (!doc.packing[participantId]) doc.packing[participantId] = [];
   return doc.packing[participantId];
 }
 

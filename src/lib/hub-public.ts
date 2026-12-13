@@ -1,6 +1,6 @@
 import { personColor, personInitial } from "./avatar";
 import { collectMemoryPhotos } from "./photos";
-import { canDeleteGear, gearBadgeLabel, gearStatus, maxMineQty, mySyncedGear, normalizeGearCategory, packingProgress, seedPacking } from "./gear";
+import { canDeleteGear, gearBadgeLabel, gearStatus, maxMineQty, mySyncedGear, normalizeGearCategory, packingProgress } from "./gear";
 import type { HubState, PublicGearItem, PublicPerson, Recap, TripDoc } from "./hub-types";
 import { toPublicNotes } from "./privacy";
 import { toPublicRoom } from "./public-room";
@@ -56,7 +56,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
 
   const ready = gear.filter((item) => item.status === "full").length;
   const mine = gear.filter((item) => item.mine).length;
-  const packing = doc.packing[viewerId] ?? seedPacking();
+  const packing = doc.packing[viewerId] ?? [];
   const ids = room.participants.map((person) => person.id);
   const rawBalances = netBalances(
     doc.expenses.map((expense) => ({
