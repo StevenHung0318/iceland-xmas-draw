@@ -9,7 +9,6 @@ import { formatTwd } from "@/lib/settlement";
 import { surpriseTabsVisible } from "@/lib/trip-phase";
 
 import { Modal } from "./modal";
-import { ProfileButton } from "./profile-button";
 import { saveHub, useHub } from "./use-hub";
 
 type Section = "memories" | "notes" | "wheel" | "recap";
@@ -34,7 +33,7 @@ export function FunTab({ preview = false }: { preview?: boolean }) {
         <div>
           <h1 className="font-serif text-[1.7rem] leading-tight">互動</h1>
         </div>
-        <ProfileButton />
+        <span className="profile-spacer" aria-hidden="true" />
       </header>
       <div className="filter-row mt-4" role="tablist" aria-label="互動">
         {tabs.map((item) => (

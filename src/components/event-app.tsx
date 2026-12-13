@@ -9,7 +9,7 @@ import { zhuyinMessage } from "@/lib/zhuyin";
 
 import { Avatar } from "./avatar";
 import { ProfileButton } from "./profile-button";
-import { useHub } from "./use-hub";
+import { HubProvider, useHub } from "./use-hub";
 import { Envelope } from "./envelope";
 import { FunTab } from "./fun-tab";
 import { Modal } from "./modal";
@@ -125,8 +125,12 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
   const ready = room.joinedCount === 5 && room.submittedCount === 5;
 
   return (
-    <div className="has-tabs">
+    <HubProvider>
       {badge}
+      <div className="has-tabs">
+      <div className="profile-anchor">
+        <ProfileButton />
+      </div>
       {tab === "trip" ? <TripTab /> : null}
       {tab === "gift" ? (
         <Shell step={step} pad={room.status === "lobby"} tabbed profile>
@@ -151,6 +155,7 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
       <TabBar value={tab} onChange={setTab} />
       {toast ? <div className="toast" role="status">{toast}</div> : null}
     </div>
+    </HubProvider>
   );
 }
 
@@ -190,7 +195,7 @@ function Shell({
           <p className="text-xs tracking-[0.28em] text-[#e7c87e]">冰島團</p>
           <h1 className="font-serif text-[1.7rem] leading-tight">聖誕交換禮物</h1>
         </div>
-        {profile ? <ProfileButton /> : null}
+        {profile ? <span className="profile-spacer" aria-hidden="true" /> : null}
       </header>
       <ol className="steps mt-3" aria-label="流程">
         {STEPS.map((label, index) => (

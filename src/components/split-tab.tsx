@@ -8,7 +8,6 @@ import type { HubState, PublicExpense, PublicPerson } from "@/lib/hub-types";
 import { formatBalance, formatTwd, type Currency } from "@/lib/settlement";
 
 import { Modal } from "./modal";
-import { ProfileButton } from "./profile-button";
 import { saveHub, useHub } from "./use-hub";
 
 type Segment = "list" | "summary";
@@ -24,7 +23,7 @@ export function SplitTab() {
         <div>
           <h1 className="font-serif text-[1.7rem] leading-tight">分帳</h1>
         </div>
-        <ProfileButton />
+        <span className="profile-spacer" aria-hidden="true" />
       </header>
       {error ? <p className="mt-3 text-sm text-[#ffd0c8]" role="alert">{error}</p> : null}
       {!hub ? <p className="mt-6 text-sm text-[#e7c87e]">載入中</p> : (

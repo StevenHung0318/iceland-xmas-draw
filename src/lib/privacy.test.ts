@@ -106,7 +106,9 @@ test("locked notes expose only the viewer's own drafts", () => {
 test("the hub hides other suitcases, sealed letters, and gift answers", () => {
   const view = toPublicHub(trip(), room(), "pid-a", fx, before);
   const raw = JSON.stringify(view);
-  for (const secret of ["pid-a", "pid-b", "scrypt", "別人的私密行李", "阿凱的團隊悄悄話", "阿凱寫給小雪的悄悄話", "米亞寫給阿凱的另一則", "秘密香蕉", "slipNo"]) {
+  assert.equal(view.me.id, "pid-a");
+  assert.equal(raw.split("pid-a").length - 1, 1);
+  for (const secret of ["pid-b", "scrypt", "別人的私密行李", "阿凱的團隊悄悄話", "阿凱寫給小雪的悄悄話", "米亞寫給阿凱的另一則", "秘密香蕉", "slipNo"]) {
     assert.equal(raw.includes(secret), false, secret);
   }
   assert.equal(view.finale, false);
