@@ -1,17 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { cachedSelfAvatar } from "@/lib/avatar-cache";
 import { ApiError } from "@/lib/client";
 
 import { Modal } from "./modal";
 import { saveHub, useHub } from "./use-hub";
 
+function subscribeAvatarCache() {
+  return () => {};
+}
+
 export function ProfileButton() {
   const { hub, setHub } = useHub();
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const stored = useSyncExternalStore(subscribeAvatarCache, cachedSelfAvatar, () => null);
+  const photo = hub ? hub.me.avatar : stored;
 
   function flash(message: string) {
     setToast(message);
@@ -21,7 +28,11 @@ export function ProfileButton() {
   return (
     <>
       <button type="button" className="profile-slot" aria-label="個人資料" data-testid="profile-button" onClick={() => setOpen(true)}>
-        <Avatar person={hub?.me} name={hub?.me.nickname ?? "我"} size={40} />
+        {photo ? (
+          <img className="avatar" src={photo} alt="" />
+        ) : (
+          <Avatar person={hub?.me} name={hub?.me.nickname ?? "我"} size={40} />
+        )}
       </button>
       {open ? (
         <ProfileModal

@@ -106,7 +106,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
   return {
     preview,
     finale,
-    me: { ...personOf(viewerId), isHost: room.hostId !== "" && room.hostId === viewerId },
+    me: { ...personOf(viewerId), id: viewerId, isHost: room.hostId !== "" && room.hostId === viewerId },
     people,
     stops: mergeSeededStays([...doc.stops], doc.hiddenSeeds)
       .map((stop) => ({ ...stop, category: parseStopCategory(stop.category) ?? "景點" }))

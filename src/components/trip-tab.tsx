@@ -9,8 +9,6 @@ import { auroraDetail, type DayLive } from "@/lib/live";
 import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, stayMapsQuery, TIME_SLOTS, uniqueTripDates, type FlightLeg } from "@/lib/trip-data";
 import { flightCountdown, flightDeck, flightDetailsOpen, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
-import { ProfileButton } from "./profile-button";
-
 import { GearPanel } from "./gear-panel";
 import { Modal } from "./modal";
 import { ModeSwitch } from "./mode-switch";
@@ -26,7 +24,7 @@ export function TripTab() {
           <p className="eyebrow">芬蘭 · 冰島</p>
           <h1 className="font-serif text-[1.7rem] leading-tight">旅程</h1>
         </div>
-        <ProfileButton />
+        <span className="profile-spacer" aria-hidden="true" />
       </header>
       <div className="mt-4">
         <ModeSwitch

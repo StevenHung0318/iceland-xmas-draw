@@ -81,7 +81,7 @@ export type PublicDraw = {
 export type HubState = {
   preview: boolean;
   finale: boolean;
-  me: PublicPerson & { isHost: boolean };
+  me: PublicPerson & { id: string; isHost: boolean };
   people: PublicPerson[];
   stops: { id: string; date: string; title: string; time: string | null; note: string | null; category: string }[];
   gear: PublicGearItem[];
