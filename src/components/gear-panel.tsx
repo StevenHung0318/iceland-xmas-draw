@@ -58,7 +58,7 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
   });
 
   return (
-    <div className="mt-3 grid gap-3">
+    <div className="gear-stack mt-3 grid gap-3">
       <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setAdding(true)}>＋ 新增公用物品</button>
       <div className="filter-row" role="tablist" aria-label="行李篩選">
         <FilterButton on={filter === "all"} onClick={() => setFilter("all")}>全部 {summary.total}</FilterButton>
@@ -304,7 +304,7 @@ function QtyField({
 
 function PersonalGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; onRun: Run }) {
   return (
-    <div className="mt-3 grid gap-3">
+    <div className="gear-stack mt-3 grid gap-3">
       <AddPersonal pending={pending} onRun={onRun} />
       <p className="m-0 text-sm font-bold text-[#e7c87e]">只有你看得到</p>
       <section className="hub-card gear-bucket">
