@@ -24,6 +24,9 @@ export const metadata: Metadata = {
     title: "Tripola",
     statusBarStyle: "black-translucent",
   },
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
