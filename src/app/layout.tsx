@@ -15,9 +15,28 @@ import { Lights, Snow } from "@/components/atmosphere";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "北歐之旅",
+  applicationName: "Tripola",
+  title: "Tripola",
   description: "芬蘭與冰島的旅程、交換禮物、分帳與互動。",
   robots: { index: false, follow: false },
+  appleWebApp: {
+    capable: true,
+    title: "Tripola",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon-16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    title: "Tripola",
+    siteName: "Tripola",
+    description: "芬蘭與冰島的旅程、交換禮物、分帳與互動。",
+  },
 };
 
 export const viewport: Viewport = {
