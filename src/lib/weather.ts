@@ -34,6 +34,7 @@ export type MeteoSlice = {
     temperature_2m?: Array<number | null>;
     weather_code?: Array<number | null>;
     precipitation_probability?: Array<number | null>;
+    cloud_cover?: Array<number | null>;
   };
   daily?: {
     time?: string[];
@@ -103,6 +104,7 @@ export function upcomingHours(
   pops: Array<number | null | undefined>,
   fromStamp: string,
   count = 12,
+  nowLabel = true,
 ): HourSlot[] {
   const slots: HourSlot[] = [];
   for (let index = 0; index < times.length && slots.length < count; index += 1) {
@@ -112,13 +114,86 @@ export function upcomingHours(
     const code = codes[index];
     const pop = pops[index];
     slots.push({
-      label: slots.length === 0 ? "現在" : time.slice(11, 13),
+      label: slots.length === 0 && nowLabel ? "現在" : time.slice(11, 13),
       tempC: round(temp),
       code: typeof code === "number" && Number.isFinite(code) ? code : null,
       pop: round(pop),
     });
   }
   return slots;
+}
+
+function nextDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
+/** Cloud cover for the night that starts on `date` (21:00–03:00). */
+export function nightCloudFor(times: string[], covers: Array<number | null | undefined>, date: string): number | null {
+  const next = nextDate(date);
+  const values: number[] = [];
+  for (let index = 0; index < times.length; index += 1) {
+    const stamp = times[index];
+    const cover = covers[index];
+    if (!stamp || typeof cover !== "number" || !Number.isFinite(cover)) continue;
+    const day = stamp.slice(0, 10);
+    const hour = Number(stamp.slice(11, 13));
+    if ((day === date && hour >= 21) || (day === next && hour <= 3)) values.push(cover);
+  }
+  if (values.length === 0) return null;
+  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+}
+
+export type DatedForecast = {
+  forecast: PlaceForecast;
+  limited: boolean;
+  shownDate: string;
+};
+
+/** Forecast for one calendar day. A date past the file falls back to the last day in it. */
+export function forecastForDate(id: string, block: MeteoSlice | undefined, date: string, now: number): DatedForecast {
+  const empty = emptyForecast(id);
+  if (!block) return { forecast: empty, limited: true, shownDate: date };
+  const days = block.daily?.time ?? [];
+  let at = days.indexOf(date);
+  const limited = at < 0;
+  if (at < 0) at = Math.max(0, days.length - 1);
+  const shownDate = days[at] ?? date;
+  const offset = typeof block.utc_offset_seconds === "number" ? block.utc_offset_seconds : 0;
+  const today = localHourStamp(now, offset).slice(0, 10);
+  const live = !limited && shownDate === today;
+  const hours = upcomingHours(
+    block.hourly?.time ?? [],
+    block.hourly?.temperature_2m ?? [],
+    block.hourly?.weather_code ?? [],
+    block.hourly?.precipitation_probability ?? [],
+    live ? localHourStamp(now, offset) : `${shownDate}T08`,
+    12,
+    live,
+  );
+  const afternoon = hours.find((hour) => hour.label === "14") ?? hours[0];
+  const current = block.current;
+  const code = live ? round(current?.weather_code) : (afternoon?.code ?? null);
+  return {
+    limited,
+    shownDate,
+    forecast: {
+      id,
+      tempC: live ? round(current?.temperature_2m) : (afternoon?.tempC ?? round(block.daily?.temperature_2m_max?.[at])),
+      code,
+      condition: conditionLabel(code),
+      highC: round(block.daily?.temperature_2m_max?.[at]),
+      lowC: round(block.daily?.temperature_2m_min?.[at]),
+      feelsC: live ? round(current?.apparent_temperature) : null,
+      wind: live ? round(current?.wind_speed_10m) : null,
+      precipMm: live && typeof current?.precipitation === "number" && Number.isFinite(current.precipitation)
+        ? Math.round(current.precipitation * 10) / 10
+        : null,
+      sunrise: clockLabel(block.daily?.sunrise?.[at]),
+      sunset: clockLabel(block.daily?.sunset?.[at]),
+      hours,
+    },
+  };
 }
 
 export function clockLabel(iso: string | null | undefined): string | null {

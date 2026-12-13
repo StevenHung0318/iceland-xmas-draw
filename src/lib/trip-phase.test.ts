@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { daySectionTitle, sleepsOvernight, uniqueTripDates } from "./trip-data";
-import { flightDeck, initialTripDate, OUTBOUND_ARRIVAL_AT, RETURN_ARRIVAL_AT, RETURN_OPEN_AT, surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
+import { flightDeck, initialTripDate, OUTBOUND_ARRIVAL_AT, placeOnDate, RETURN_ARRIVAL_AT, RETURN_OPEN_AT, surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
 
 test("countdown runs until 2026-12-20 23:00 Taipei", () => {
   const phase = tripPhase(Date.parse("2026-12-20T14:59:00.000Z"));
@@ -62,6 +62,18 @@ test("the flight card stays open outbound, collapses mid-trip, and reopens befor
   assert.equal(flightDeck(RETURN_OPEN_AT).tab, "back");
   assert.equal(flightDeck(Date.parse("2027-01-04T08:00:00.000Z")).mode, "return");
   assert.equal(flightDeck(RETURN_ARRIVAL_AT).mode, "done");
+});
+
+test("each itinerary day points at the city the group is in", () => {
+  assert.equal(placeOnDate("2026-12-20").id, "taipei");
+  assert.equal(placeOnDate("2026-12-20").aurora, false);
+  assert.equal(placeOnDate("2026-12-22").name, "羅瓦涅米");
+  assert.equal(placeOnDate("2026-12-26").id, "reykjavik");
+  assert.equal(placeOnDate("2026-12-29").id, "thingvellir");
+  assert.equal(placeOnDate("2026-12-30", [{ date: "2026-12-30", text: "冰河湖散步" }]).id, "jokulsarlon");
+  assert.equal(placeOnDate("2027-01-04").id, "reykjavik");
+  assert.equal(placeOnDate("2027-01-05").id, "taipei");
+  assert.equal(placeOnDate("2027-01-05").aurora, false);
 });
 
 test("only nights on the ground get an accommodation block", () => {

@@ -31,7 +31,7 @@ export function SplitTab() {
       {!hub ? <p className="mt-6 text-sm text-[#e7c87e]">載入中</p> : (
         <>
           <Hero hub={hub} onHub={setHub} />
-          <button type="button" className="btn btn-gold btn-block mt-3" onClick={() => setCreating(true)}>＋ 記一筆</button>
+          <button type="button" className="btn btn-gold btn-compact btn-block mt-3" onClick={() => setCreating(true)}>＋ 記一筆</button>
           <div className="seg is-two mt-4" role="tablist" aria-label="分帳">
             {([["list", "明細"], ["summary", "結算"]] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={segment === id} className={segment === id ? "is-on" : undefined} onClick={() => setSegment(id)}>{label}</button>

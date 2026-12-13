@@ -134,10 +134,11 @@ textarea {
   width: 100%;
 }
 
-.btn-sm {
-  min-height: 40px;
-  padding: 0 14px;
-  font-size: 14px;
+.btn-sm,
+.btn-compact {
+  min-height: 42px;
+  padding: 0 16px;
+  font-size: 15px;
 }
 
 .btn-primary {
@@ -755,6 +756,18 @@ textarea {
   border: 1px solid rgba(231, 200, 126, 0.55);
   border-radius: 16px;
   background: rgba(255, 250, 240, 0.08);
+}
+
+.mode-switch.is-sub {
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+}
+
+.mode-switch.is-sub button {
+  min-height: 34px;
+  border-radius: 9px;
+  font-size: 13px;
 }
 
 .mode-switch button {
@@ -1589,21 +1602,22 @@ textarea {
 
 .info-btn {
   display: inline-flex;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(125, 232, 186, 0.9);
+  border: 1px solid rgba(75, 91, 83, 0.35);
   border-radius: 999px;
-  background: radial-gradient(circle at 35% 30%, rgba(231, 200, 126, 0.45), rgba(15, 46, 36, 0.96) 58%);
-  color: #f3e2a4;
-  box-shadow: 0 0 0 1px rgba(15, 36, 28, 0.4), 0 0 14px rgba(90, 220, 170, 0.45);
+  background: transparent;
+  color: #6d7d74;
+  box-shadow: none;
   cursor: pointer;
 }
 
 .info-btn:active {
   transform: scale(0.96);
+  background: rgba(19, 34, 28, 0.06);
 }
 
 .info-pop {
@@ -2289,6 +2303,45 @@ textarea {
 .pack-head strong span {
   color: #4b5b53;
   font-size: 16px;
+}
+
+.wx-note {
+  margin: 6px 0 0;
+  color: #6d7d74;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.flight-card.is-shut {
+  padding-bottom: 0;
+}
+
+.flight-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  color: #13221c;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.flight-body {
+  padding: 0 16px 16px;
+}
+
+.flight-chevron {
+  color: #4b5b53;
+  transition: transform 0.2s ease;
+}
+
+.flight-chevron.is-open {
+  transform: rotate(180deg);
 }
 
 .flight-bar {

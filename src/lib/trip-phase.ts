@@ -88,7 +88,49 @@ export function surpriseTabsVisible(preview: boolean, finale: boolean): boolean 
   return preview || finale;
 }
 
-export type PlaceId = "rovaniemi" | "reykjavik" | "thingvellir" | "vik" | "jokulsarlon";
+export type PlaceId = "rovaniemi" | "reykjavik" | "thingvellir" | "vik" | "jokulsarlon" | "taipei";
+
+export type DayPlace = {
+  id: PlaceId;
+  name: string;
+  latitude: number;
+  longitude: number;
+  aurora: boolean;
+};
+
+export const DAY_PLACES: Record<Exclude<PlaceId, never>, DayPlace> = {
+  taipei: { id: "taipei", name: "台北", latitude: 25.0773, longitude: 121.2325, aurora: false },
+  rovaniemi: { id: "rovaniemi", name: "羅瓦涅米", latitude: 66.5039, longitude: 25.7294, aurora: true },
+  reykjavik: { id: "reykjavik", name: "雷克雅維克", latitude: 64.1466, longitude: -21.9426, aurora: true },
+  thingvellir: { id: "thingvellir", name: "黃金圈", latitude: 64.2559, longitude: -21.129, aurora: true },
+  vik: { id: "vik", name: "維克", latitude: 63.4186, longitude: -19.006, aurora: true },
+  jokulsarlon: { id: "jokulsarlon", name: "冰河湖", latitude: 64.0784, longitude: -16.2306, aurora: true },
+};
+
+function scheduledPlace(date: string): DayPlace {
+  if (date <= "2026-12-20" || date >= "2027-01-05") return DAY_PLACES.taipei;
+  if (date <= "2026-12-25") return DAY_PLACES.rovaniemi;
+  if (date <= "2026-12-28") return DAY_PLACES.reykjavik;
+  if (date === "2026-12-29") return DAY_PLACES.thingvellir;
+  if (date <= "2026-12-31") return DAY_PLACES.vik;
+  if (date <= "2027-01-02") return DAY_PLACES.jokulsarlon;
+  return DAY_PLACES.reykjavik;
+}
+
+/** Where the group is on that calendar day. A stop note can move an Iceland day. */
+export function placeOnDate(date: string, hints: { date: string; text: string }[] = []): DayPlace {
+  const scheduled = scheduledPlace(date);
+  if (date < "2026-12-26" || date > "2027-01-04") return scheduled;
+  const hinted = hints.filter((item) => item.date === date).map((item) => item.text).join(" ");
+  const guessed = guessPlace(hinted);
+  if (!guessed || guessed === "taipei") return scheduled;
+  return DAY_PLACES[guessed];
+}
+
+export function placeById(id: string | null | undefined): DayPlace | null {
+  if (!id || !(id in DAY_PLACES)) return null;
+  return DAY_PLACES[id as PlaceId];
+}
 
 export type TripFocus = {
   kind: "pretrip" | "enroute" | "finland" | "transfer" | "iceland" | "return" | "home";
@@ -99,6 +141,7 @@ export type TripFocus = {
 };
 
 const PLACE_LABEL: Record<PlaceId, string> = {
+  taipei: "台北",
   rovaniemi: "羅瓦涅米",
   reykjavik: "雷克雅維克",
   thingvellir: "黃金圈",

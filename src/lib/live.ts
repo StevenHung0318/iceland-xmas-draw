@@ -1,4 +1,5 @@
-import { emptyForecast, forecastFromMeteo, type MeteoSlice, type PlaceForecast } from "./weather";
+import { placeById, placeOnDate, type DayPlace } from "./trip-phase";
+import { emptyForecast, forecastForDate, forecastFromMeteo, nightCloudFor, type MeteoSlice, type PlaceForecast } from "./weather";
 
 export type RoadLevel = "green" | "amber" | "red";
 
@@ -278,6 +279,109 @@ async function loadMeteo(): Promise<Meteo[]> {
 
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export type DayLive = {
+  stale: boolean;
+  offline: boolean;
+  updatedAt: string;
+  date: string;
+  shownDate: string;
+  limited: boolean;
+  place: DayPlace;
+  kp: number | null;
+  cloud: number | null;
+  percent: number | null;
+  forecast: PlaceForecast;
+  road: (RoadCard & { id: string }) | null;
+};
+
+const dayCache = new Map<string, { at: number; data: DayLive }>();
+
+export function placeForecastParams(place: DayPlace): URLSearchParams {
+  return new URLSearchParams({
+    latitude: String(place.latitude),
+    longitude: String(place.longitude),
+    current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,snowfall,precipitation,visibility",
+    hourly: "temperature_2m,weather_code,precipitation_probability,cloud_cover",
+    daily: "temperature_2m_max,temperature_2m_min,sunrise,sunset",
+    timezone: "auto",
+    forecast_days: "16",
+    temperature_unit: "celsius",
+    wind_speed_unit: "ms",
+  });
+}
+
+function emptyDay(place: DayPlace, date: string, now: number): DayLive {
+  return {
+    stale: true,
+    offline: true,
+    updatedAt: new Date(now).toISOString(),
+    date,
+    shownDate: date,
+    limited: true,
+    place,
+    kp: null,
+    cloud: null,
+    percent: null,
+    forecast: emptyForecast(place.id),
+    road: null,
+  };
+}
+
+export async function getDayLive(date: string, placeId: string | null, now = Date.now()): Promise<DayLive> {
+  const place = placeById(placeId) ?? placeOnDate(date);
+  const key = `${place.id}:${date}`;
+  const hit = dayCache.get(key);
+  if (hit && now - hit.at < TTL_MS) return hit.data;
+  try {
+    const [meteoResult, kpResult, forecastResult] = await Promise.allSettled([
+      readJson(`https://api.open-meteo.com/v1/forecast?${placeForecastParams(place)}`),
+      readJson("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"),
+      readJson("https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json"),
+    ]);
+    const meteo = meteoResult.status === "fulfilled" ? meteoResult.value as Meteo : undefined;
+    const currentKp = kpResult.status === "fulfilled" ? latestKp(kpResult.value) : null;
+    const tonightKp = forecastResult.status === "fulfilled" ? forecastPeak(forecastResult.value, now) : null;
+    if (!meteo && currentKp === null) throw new Error("live empty");
+    const solar = tonightKp ?? currentKp;
+    const dated = forecastForDate(place.id, meteo, date, now);
+    const cloud = nightCloudFor(meteo?.hourly?.time ?? [], meteo?.hourly?.cloud_cover ?? [], dated.shownDate);
+    const view = place.aurora ? viewingChance(solar, cloud) : null;
+    const current = meteo?.current;
+    const reading: RoadReading = {
+      tempC: num(current?.temperature_2m),
+      gust: num(current?.wind_gusts_10m),
+      snowfall: num(current?.snowfall),
+      precip: num(current?.precipitation),
+      visibility: num(current?.visibility),
+    };
+    const road = place.id === "taipei" || reading.tempC === null ? null : {
+      id: place.id,
+      name: place.name,
+      ...roadVerdict(reading),
+      tempC: Math.round(reading.tempC),
+      gust: reading.gust === null ? null : Math.round(reading.gust),
+    };
+    const report: DayLive = {
+      stale: false,
+      offline: false,
+      updatedAt: new Date(now).toISOString(),
+      date,
+      shownDate: dated.shownDate,
+      limited: dated.limited,
+      place,
+      kp: solar,
+      cloud,
+      percent: view?.percent ?? null,
+      forecast: dated.forecast,
+      road,
+    };
+    dayCache.set(key, { at: now, data: report });
+    return report;
+  } catch {
+    return hit?.data ? { ...hit.data, stale: true } : emptyDay(place, date, now);
+  }
 }
 
 export async function getLiveReport(now = Date.now()): Promise<LiveReport> {

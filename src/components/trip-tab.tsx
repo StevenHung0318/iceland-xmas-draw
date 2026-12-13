@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/client";
 import { formatCelsius, noteLink } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
-import { auroraDetail, type LiveReport } from "@/lib/live";
+import { auroraDetail, type DayLive } from "@/lib/live";
 import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, TIME_SLOTS, uniqueTripDates, type FlightLeg, type StopCategory } from "@/lib/trip-data";
-import { flightCountdown, flightDeck, initialTripDate, tripFocus, type FlightTab, type TripFocus } from "@/lib/trip-phase";
+import { flightCountdown, flightDeck, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
 import { ProfileButton } from "./profile-button";
 
 import { GearPanel } from "./gear-panel";
+import { Modal } from "./modal";
 import { ModeSwitch } from "./mode-switch";
 import { saveHub, useHub } from "./use-hub";
 
@@ -60,6 +61,9 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
   })));
   const clock = now ?? Date.parse("2026-12-13T04:00:00.000Z");
   const deck = flightDeck(clock);
+  const hints = (hub?.stops ?? []).map((stop) => ({ date: stop.date, text: `${stop.title} ${stop.note ?? ""}` }));
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = picked ?? initialTripDate(clock);
   if (focus.kind === "home" && deck.mode === "done") {
     return (
       <section className="hub-card mt-4 p-4">
@@ -74,20 +78,20 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
   return (
     <>
       <FlightDeck now={clock} />
-      <DaySwitcher hub={hub} onHub={onHub} now={now} />
-      <LiveBand focus={focus} />
+      <DaySwitcher hub={hub} onHub={onHub} date={selected} today={initialTripDate(clock)} onDate={setPicked} />
+      <LiveBand date={selected} hints={hints} now={clock} />
     </>
   );
 }
 
-function useLive() {
-  const [report, setReport] = useState<LiveReport | null>(null);
+function useDayLive(date: string, placeId: string) {
+  const [report, setReport] = useState<DayLive | null>(null);
   useEffect(() => {
     let stop = false;
     const load = () => {
-      void fetch("/api/live")
+      void fetch(`/api/live?date=${date}&place=${placeId}`)
         .then((response) => response.json())
-        .then((data: LiveReport) => {
+        .then((data: DayLive) => {
           if (!stop) setReport(data);
         })
         .catch(() => {
@@ -100,33 +104,40 @@ function useLive() {
       stop = true;
       window.clearInterval(id);
     };
-  }, []);
+  }, [date, placeId]);
   return report;
 }
 
-function LiveBand({ focus }: { focus: TripFocus }) {
-  const report = useLive();
+function LiveBand({ date, hints, now }: { date: string; hints: { date: string; text: string }[]; now: number }) {
+  const place = placeOnDate(date, hints);
+  const report = useDayLive(date, place.id);
+  const label = `${place.name} · ${formatDay(date).split(" ")[0]}`;
+  const roadLabel = taipeiDate(now) === date ? "路況" : "此刻路況";
   return (
     <>
       <h2 className="band-label">天氣與極光</h2>
-      <WeatherCard focus={focus} report={report} />
-      <AuroraCard focus={focus} report={report} />
-      <h2 className="band-label is-quiet">路況</h2>
-      <RoadFocus focus={focus} report={report} />
+      <WeatherCard label={label} report={report} />
+      <AuroraCard label={label} aurora={place.aurora} report={report} />
+      {report?.road ? (
+        <>
+          <h2 className="band-label is-quiet">{roadLabel}</h2>
+          <RoadCard road={report.road} />
+        </>
+      ) : null}
     </>
   );
 }
 
-function WeatherCard({ focus, report }: { focus: TripFocus; report: LiveReport | null }) {
+function WeatherCard({ label, report }: { label: string; report: DayLive | null }) {
   const [open, setOpen] = useState(false);
-  const forecast = report?.forecasts.find((item) => item.id === focus.placeId);
+  const forecast = report?.forecast;
   if (!report) return <p className="text-sm text-[#e7c87e]">天氣讀取中</p>;
   if (!forecast || forecast.tempC === null) {
     return <section className="hub-card p-4 text-sm font-bold text-[#4b5b53]">天氣暫時沒有</section>;
   }
   return (
     <section className={`hub-card wx-card is-${skyKind(forecast.code)} p-4`} data-testid="live-weather">
-      <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel.replace(" · 今晚極光", "")}</p>
+      <p className="m-0 text-sm font-bold text-[#4b5b53]">{label}</p>
       <div className="wx-now">
         <p className="wx-temp">{formatCelsius(forecast.tempC)}</p>
         <div>
@@ -139,6 +150,7 @@ function WeatherCard({ focus, report }: { focus: TripFocus; report: LiveReport |
         {forecast.highC !== null && forecast.lowC !== null ? " · " : ""}
         {forecast.lowC === null ? "" : `最低 ${formatCelsius(forecast.lowC)}`}
       </p>
+      {report.limited ? <p className="wx-note">這天超出預報，先顯示最近一天</p> : null}
       {forecast.hours.length > 0 ? (
         <div className="hour-strip" aria-label="逐時天氣">
           {forecast.hours.map((hour, index) => (
@@ -223,17 +235,24 @@ function SkyIcon({ code }: { code: number | null }) {
   );
 }
 
-function AuroraCard({ focus, report }: { focus: TripFocus; report: LiveReport | null }) {
+function AuroraCard({ label, aurora, report }: { label: string; aurora: boolean; report: DayLive | null }) {
   const [open, setOpen] = useState(false);
-  const place = report?.places.find((item) => item.id === focus.placeId);
-  const detail = auroraDetail(report?.kp ?? null, place?.cloud ?? null);
-  const percent = place?.percent === null || place?.percent === undefined ? "—" : `${place.percent}%`;
+  const detail = auroraDetail(report?.kp ?? null, report?.cloud ?? null);
+  const percent = report?.percent === null || report?.percent === undefined ? "—" : `${report.percent}%`;
   const kpValue = report?.kp === null || report?.kp === undefined ? "尚無" : report.kp.toFixed(1);
-  const cloudValue = place?.cloud === null || place?.cloud === undefined ? "尚無" : `${Math.round(place.cloud)}%`;
+  const cloudValue = report?.cloud === null || report?.cloud === undefined ? "尚無" : `${Math.round(report.cloud)}%`;
+  if (!aurora) {
+    return (
+      <section className="hub-card mt-3 p-4" data-testid="live-aurora">
+        <p className="m-0 text-sm font-bold text-[#4b5b53]">{label}</p>
+        <p className="m-0 mt-2 font-serif text-2xl text-[#13221c]">這天不在極光帶</p>
+      </section>
+    );
+  }
   return (
     <section className="hub-card mt-3 p-4" data-testid="live-aurora">
       <div className="flex items-start justify-between gap-3">
-        <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel}</p>
+        <p className="m-0 text-sm font-bold text-[#4b5b53]">{label}</p>
         <button type="button" className="info-btn" aria-expanded={open} aria-label="極光計算" onClick={() => setOpen(true)}>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -270,17 +289,7 @@ function AuroraCard({ focus, report }: { focus: TripFocus; report: LiveReport | 
   );
 }
 
-function RoadFocus({ focus, report }: { focus: TripFocus; report: LiveReport | null }) {
-  const roads = report?.roads ?? [];
-  const primary = roads.find((road) => road.id === focus.placeId) ?? roads[0];
-  return (
-    <section data-testid="live-roads">
-      {primary ? <RoadCard road={primary} /> : <p className="text-sm text-[#e7c87e]">路況讀取中</p>}
-    </section>
-  );
-}
-
-function RoadCard({ road }: { road: NonNullable<LiveReport["roads"][number]> }) {
+function RoadCard({ road }: { road: NonNullable<DayLive["road"]> }) {
   const title = road.level === "green" ? "路況順暢" : road.level === "amber" ? "注意強風／路面結冰" : "天氣惡劣／能見度低";
   const temp = road.tempC === null ? "" : ` · ${formatCelsius(road.tempC)}`;
   const gust = road.gust === null ? "" : ` · 陣風 ${road.gust} m/s`;
@@ -349,22 +358,24 @@ function FlightDeck({ now }: { now: number }) {
   return (
     <>
       <CountdownBlock now={now} />
-      {open ? (
-        <section className="hub-card mt-3 p-4" data-testid="flight-deck">
-          <div className="mini-tabs" role="tablist" aria-label="航班">
-            {([["out", "去程"], ["back", "回程"]] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={active === id} className={active === id ? "is-on" : undefined} onClick={() => setTab(id)}>{label}</button>
-            ))}
-          </div>
-          <div className="mt-3"><FlightBoard groups={shown} /></div>
-          <button type="button" className="chip-btn mt-3" aria-expanded onClick={() => setPin({ mode: auto.mode, open: false })}>收合航班</button>
-        </section>
-      ) : (
-        <button type="button" className="flight-bar mt-3" data-testid="flight-deck" aria-expanded={false} onClick={() => setPin({ mode: auto.mode, open: true })}>
+      <section className={open ? "hub-card flight-card mt-3" : "hub-card flight-card is-shut mt-3"} data-testid="flight-deck">
+        <button type="button" className="flight-toggle" aria-expanded={open} onClick={() => setPin({ mode: auto.mode, open: !open })}>
           <span>航班資訊</span>
-          <span>展開</span>
+          <svg className={open ? "flight-chevron is-open" : "flight-chevron"} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
         </button>
-      )}
+        {open ? (
+          <div className="flight-body">
+            <div className="mini-tabs" role="tablist" aria-label="航班">
+              {([["out", "去程"], ["back", "回程"]] as const).map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={active === id} className={active === id ? "is-on" : undefined} onClick={() => setTab(id)}>{label}</button>
+              ))}
+            </div>
+            <div className="mt-3"><FlightBoard groups={shown} /></div>
+          </div>
+        ) : null}
+      </section>
     </>
   );
 }
@@ -394,11 +405,9 @@ function CountdownBlock({ now }: { now: number }) {
   );
 }
 
-function DaySwitcher({ hub, onHub, now }: { hub: HubState | null; onHub: (next: HubState) => void; now: number | null }) {
+function DaySwitcher({ hub, onHub, date, today, onDate }: { hub: HubState | null; onHub: (next: HubState) => void; date: string; today: string; onDate: (date: string) => void }) {
   const dates = uniqueTripDates();
-  const fallback = now === null ? dates[0] : initialTripDate(now);
-  const [picked, setPicked] = useState<string | null>(null);
-  const current = picked && dates.includes(picked) ? picked : fallback;
+  const current = dates.includes(date) ? date : (dates[0] ?? date);
   const index = Math.max(0, dates.indexOf(current));
   const startX = useRef(0);
 
@@ -407,8 +416,8 @@ function DaySwitcher({ hub, onHub, now }: { hub: HubState | null; onHub: (next: 
   }, [current]);
 
   function go(next: number) {
-    const date = dates[next];
-    if (date) setPicked(date);
+    const nextDate = dates[next];
+    if (nextDate) onDate(nextDate);
   }
 
   return (
@@ -429,7 +438,7 @@ function DaySwitcher({ hub, onHub, now }: { hub: HubState | null; onHub: (next: 
               role="tab"
               aria-selected={date === current}
               className={date === current ? "day-pill is-on" : "day-pill"}
-              onClick={() => setPicked(date)}
+              onClick={() => onDate(date)}
             >
               {label}
             </button>
@@ -445,7 +454,7 @@ function DaySwitcher({ hub, onHub, now }: { hub: HubState | null; onHub: (next: 
           if (dx < -48) go(index + 1);
         }}
       >
-        <DayCard date={current} hub={hub} onHub={onHub} today={current === fallback} />
+        <DayCard date={current} hub={hub} onHub={onHub} today={current === today} />
       </div>
     </section>
   );
@@ -489,7 +498,7 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
           {formatDay(date)}
           {date === HINGE_DATE ? <span className="ml-2 text-xs font-bold text-[#8e1515]">轉場</span> : null}
         </h3>
-        <button type="button" className="chip-btn" onClick={() => setOpen((value) => !value)}>{open ? "取消" : "＋ 行程"}</button>
+        <button type="button" className="chip-btn" onClick={() => setOpen(true)}>＋ 行程</button>
       </div>
       {plans.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
       <ul className="mt-3 grid gap-2">
@@ -522,24 +531,26 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
         })}
       </ul>
       {open ? (
-        <form className="mt-3" onSubmit={(event) => void add(event)}>
-          <label className="label" htmlFor={`stop-${date}`}>行程</label>
-          <input id={`stop-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
-          <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
-          <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
-            {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-          </select>
-          <p className="label mt-2">分類</p>
-          <div className="choice-row">
-            {PLAN_CATEGORIES.map((item) => (
-              <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>{item}</button>
-            ))}
-          </div>
-          <label className="label mt-2" htmlFor={`note-${date}`}>備註或連結</label>
-          <input id={`note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
-          {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}
-          <button className="btn btn-ink btn-block mt-3" type="submit" disabled={pending}>{pending ? "…" : "加入這天"}</button>
-        </form>
+        <Modal title="新增行程" onClose={() => setOpen(false)} testId="stop-modal">
+          <form onSubmit={(event) => void add(event)}>
+            <label className="label" htmlFor={`stop-${date}`}>行程</label>
+            <input id={`stop-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
+            <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
+            <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
+              {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+            </select>
+            <p className="label mt-2">分類</p>
+            <div className="choice-row">
+              {PLAN_CATEGORIES.map((item) => (
+                <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>{item}</button>
+              ))}
+            </div>
+            <label className="label mt-2" htmlFor={`note-${date}`}>備註或連結</label>
+            <input id={`note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
+            {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}
+            <button className="btn btn-ink btn-block mt-3" type="submit" disabled={pending}>{pending ? "…" : "加入這天"}</button>
+          </form>
+        </Modal>
       ) : null}
       {overnight ? <StayBlock date={date} lodging={lodging} onHub={onHub} /> : null}
     </article>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { ApiError } from "@/lib/client";
-import { GEAR_CATEGORIES, PACK_CATEGORIES, unifiedPackingProgress, type GearCategory, type PackCategory } from "@/lib/gear";
+import { GEAR_CATEGORIES, PACK_CATEGORIES, type GearCategory, type PackCategory } from "@/lib/gear";
 import type { HubState, PublicGearItem, PublicPerson } from "@/lib/hub-types";
 import { Avatar } from "./avatar";
 import { Modal } from "./modal";
@@ -29,24 +29,9 @@ export function GearPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubStat
     }
   }
 
-  const shared = hub.gearSummary;
-  const personal = unifiedPackingProgress(hub.syncedGear, hub.packing);
-  const meter = mode === "shared"
-    ? { done: shared.ready, total: shared.total, label: "公用已湊齊" }
-    : { done: personal.done, total: personal.total, label: "已打包" };
-  const width = meter.total === 0 ? 0 : Math.round((meter.done / meter.total) * 100);
   return (
     <section className="mt-4" data-testid="hub-gear">
-      <section className="hub-card pack-head">
-        <div>
-          <p>{meter.label}</p>
-          <strong>{meter.done}<span>/{meter.total}</span></strong>
-        </div>
-        <div className="pack-track" role="progressbar" aria-valuenow={meter.done} aria-valuemin={0} aria-valuemax={meter.total} aria-label="行李進度">
-          <span style={{ width: `${width}%` }} />
-        </div>
-      </section>
-      <div className="mode-switch mt-3" role="tablist" aria-label="行李">
+      <div className="mode-switch is-sub" role="tablist" aria-label="行李">
         <button type="button" role="tab" aria-selected={mode === "shared"} className={mode === "shared" ? "is-on" : undefined} onClick={() => setMode("shared")}>
           公用物品
         </button>
@@ -80,7 +65,7 @@ function SharedGear({
 
   return (
     <div className="mt-3 grid gap-3">
-      <button type="button" className="btn btn-gold btn-block" onClick={() => setAdding(true)}>＋ 新增公用物品</button>
+      <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setAdding(true)}>＋ 新增公用物品</button>
       <div className="filter-row" role="tablist" aria-label="行李篩選">
         <FilterButton on={filter === "all"} onClick={() => setFilter("all")}>全部 {summary.total}</FilterButton>
         <FilterButton on={filter === "short"} onClick={() => setFilter("short")}>還缺 {summary.short}</FilterButton>
@@ -374,7 +359,7 @@ function AddPersonal({
 
   if (!open) {
     return (
-      <button type="button" className="btn btn-gold btn-block" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setOpen(true)}>
         ＋ 新增個人物品
       </button>
     );

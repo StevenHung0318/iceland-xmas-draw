@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { conditionLabel, forecastFromMeteo, localHourStamp, skyKind, upcomingHours } from "./weather";
+import { conditionLabel, forecastForDate, forecastFromMeteo, localHourStamp, nightCloudFor, skyKind, upcomingHours } from "./weather";
 
 test("weather words stay in Celsius-friendly Traditional Chinese", () => {
   assert.equal(conditionLabel(0), "晴");
@@ -57,4 +57,35 @@ test("a forecast reads today's high, low, and the next hours", () => {
   assert.equal(forecast.sunset, "13:02");
   assert.equal(forecast.hours[0]?.label, "現在");
   assert.equal(forecast.hours[0]?.tempC, -11);
+});
+
+test("a selected trip day uses that date, and a date past the file falls back", () => {
+  const block = {
+    utc_offset_seconds: 2 * 3600,
+    current: { temperature_2m: -4, weather_code: 0 },
+    hourly: {
+      time: ["2026-12-22T08:00", "2026-12-22T14:00", "2026-12-22T21:00", "2026-12-23T01:00"],
+      temperature_2m: [-12, -8, -15, -16],
+      weather_code: [3, 71, 71, 73],
+      precipitation_probability: [10, 40, 20, 30],
+      cloud_cover: [80, 40, 20, 10],
+    },
+    daily: {
+      time: ["2026-12-22"],
+      temperature_2m_max: [-6],
+      temperature_2m_min: [-18],
+      sunrise: ["2026-12-22T09:48"],
+      sunset: ["2026-12-22T13:40"],
+    },
+  };
+  const picked = forecastForDate("rovaniemi", block, "2026-12-22", Date.parse("2026-12-13T04:00:00.000Z"));
+  assert.equal(picked.limited, false);
+  assert.equal(picked.shownDate, "2026-12-22");
+  assert.equal(picked.forecast.tempC, -8);
+  assert.equal(picked.forecast.condition, "雪");
+  assert.equal(picked.forecast.hours[0]?.label, "08");
+  assert.equal(nightCloudFor(block.hourly.time, block.hourly.cloud_cover, "2026-12-22"), 15);
+  const later = forecastForDate("rovaniemi", block, "2027-01-02", Date.parse("2026-12-13T04:00:00.000Z"));
+  assert.equal(later.limited, true);
+  assert.equal(later.shownDate, "2026-12-22");
 });
