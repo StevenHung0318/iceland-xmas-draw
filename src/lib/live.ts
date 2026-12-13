@@ -36,6 +36,8 @@ export type LiveReport = {
   stale: boolean;
   offline: boolean;
   updatedAt: string;
+  /** Kp used for tonight's chance. Shown only in the aurora detail. */
+  kp: number | null;
   places: PlaceLive[];
   roads: Array<RoadCard & { id: string }>;
 };
@@ -82,7 +84,16 @@ export function skyLine(cloud: number): string {
   return `雲層很厚（雲量 ${rounded}%）`;
 }
 
-/** Plain viewing chance. The number is for travelers; Kp stays out of the sentence. */
+/** Technical note for the aurora info button. The card itself stays a single percentage. */
+export function auroraDetail(kp: number | null, cloud: number | null): { kp: string; cloud: string; note: string } {
+  return {
+    kp: kp === null ? "NOAA Kp 尚無" : `NOAA Kp ${kp.toFixed(1)}`,
+    cloud: cloud === null ? "雲量尚無" : `雲量 ${Math.round(cloud)}%`,
+    note: "看到機率看今晚雲量與地磁指數，雲越厚越低。",
+  };
+}
+
+/** Plain viewing chance. The card shows the percent; the sentence stays off the card. */
 export function viewingChance(kp: number | null, cloud: number | null): AuroraView {
   if (cloud === null) return { percent: null, advice: "今晚雲量暫時沒有", sky: "雲量尚無" };
   const sky = skyLine(cloud);
@@ -204,6 +215,7 @@ export function fallbackLive(): LiveReport {
     stale: true,
     offline: true,
     updatedAt: new Date().toISOString(),
+    kp: null,
     places: CORRIDORS.map((place) => ({
       id: place.id,
       name: place.name,
@@ -241,16 +253,22 @@ type Meteo = {
   hourly?: { time?: string[]; cloud_cover?: Array<number | null> };
 };
 
-async function loadMeteo(): Promise<Meteo[]> {
-  const params = new URLSearchParams({
+/** Celsius is explicit. Open-Meteo's default wind unit is km/h and would turn every road red. */
+export function openMeteoParams(): URLSearchParams {
+  return new URLSearchParams({
     latitude: CORRIDORS.map((place) => place.latitude).join(","),
     longitude: CORRIDORS.map((place) => place.longitude).join(","),
     current: "temperature_2m,wind_gusts_10m,snowfall,precipitation,visibility",
     hourly: "cloud_cover",
     timezone: "auto",
     forecast_days: "2",
+    temperature_unit: "celsius",
     wind_speed_unit: "ms",
   });
+}
+
+async function loadMeteo(): Promise<Meteo[]> {
+  const params = openMeteoParams();
   const data = await readJson(`https://api.open-meteo.com/v1/forecast?${params}`);
   return Array.isArray(data) ? (data as Meteo[]) : [data as Meteo];
 }
@@ -300,6 +318,7 @@ export async function getLiveReport(now = Date.now()): Promise<LiveReport> {
       stale: false,
       offline: false,
       updatedAt: new Date(now).toISOString(),
+      kp: solar,
       places,
       roads,
     };

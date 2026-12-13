@@ -1,3 +1,8 @@
+/** Always Celsius, with the unit visible. Open-Meteo is also requested in Celsius. */
+export function formatCelsius(value: number): string {
+  return `${Math.round(value)}°C`;
+}
+
 export function formatTaiwanDate(iso: string): string {
   const [year, month, day] = iso.split("-");
   if (!year || !month || !day) return iso;

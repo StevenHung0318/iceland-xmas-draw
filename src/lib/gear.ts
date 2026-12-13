@@ -1,4 +1,4 @@
-export const GEAR_CATEGORIES = ["充電＆轉接", "車用＆導航", "飲食＆自煮", "藥品＆保暖", "攝影＆其他"] as const;
+export const GEAR_CATEGORIES = ["電子＆充電", "保暖＆衣物", "飲食＆生活", "藥品＆應急", "其他"] as const;
 export type GearCategory = (typeof GEAR_CATEGORIES)[number];
 
 export const PACK_CATEGORIES = ["洋蔥保暖穿搭", "雪地與極光裝備", "證件與金融", "個人用品"] as const;
@@ -50,17 +50,17 @@ export type SyncedGear = {
 type Seed = Omit<GearItem, "claims">;
 
 export const GEAR_SEEDS: Seed[] = [
-  { id: "gear:adapter", name: "歐規圓孔轉接頭", category: "充電＆轉接", targetQty: 3, unit: "個", note: "三孔多孔佳", proposedBy: null },
-  { id: "gear:strip", name: "多孔延長線", category: "充電＆轉接", targetQty: 2, unit: "條", note: null, proposedBy: null },
-  { id: "gear:car", name: "車用快充＋充電線", category: "車用＆導航", targetQty: 2, unit: "組", note: null, proposedBy: null },
-  { id: "gear:noodle", name: "台灣泡麵", category: "飲食＆自煮", targetQty: 10, unit: "碗", note: null, proposedBy: null },
-  { id: "gear:bottle", name: "保溫瓶 / 悶燒罐", category: "飲食＆自煮", targetQty: 2, unit: "個", note: null, proposedBy: null },
-  { id: "gear:bags", name: "夾鏈袋與環保購物袋", category: "飲食＆自煮", targetQty: 2, unit: "組", note: null, proposedBy: null },
-  { id: "gear:meds", name: "綜合感冒與腸胃常備藥", category: "藥品＆保暖", targetQty: 1, unit: "組", note: null, proposedBy: null },
-  { id: "gear:heat", name: "暖暖包（貼式＋手握）", category: "藥品＆保暖", targetQty: 30, unit: "片", note: null, proposedBy: null },
-  { id: "gear:motion", name: "暈車藥", category: "藥品＆保暖", targetQty: 1, unit: "盒", note: null, proposedBy: null },
-  { id: "gear:tripod", name: "雪地腳架（拍極光用）", category: "攝影＆其他", targetQty: 1, unit: "支", note: null, proposedBy: null },
-  { id: "gear:power", name: "高容量行動電源", category: "攝影＆其他", targetQty: 2, unit: "顆", note: null, proposedBy: null },
+  { id: "gear:adapter", name: "歐規圓孔轉接頭", category: "電子＆充電", targetQty: 3, unit: "個", note: "三孔多孔佳", proposedBy: null },
+  { id: "gear:strip", name: "多孔延長線", category: "電子＆充電", targetQty: 2, unit: "條", note: null, proposedBy: null },
+  { id: "gear:car", name: "車用快充＋充電線", category: "電子＆充電", targetQty: 2, unit: "組", note: null, proposedBy: null },
+  { id: "gear:noodle", name: "台灣泡麵", category: "飲食＆生活", targetQty: 10, unit: "碗", note: null, proposedBy: null },
+  { id: "gear:bottle", name: "保溫瓶 / 悶燒罐", category: "飲食＆生活", targetQty: 2, unit: "個", note: null, proposedBy: null },
+  { id: "gear:bags", name: "夾鏈袋與環保購物袋", category: "飲食＆生活", targetQty: 2, unit: "組", note: null, proposedBy: null },
+  { id: "gear:meds", name: "綜合感冒與腸胃常備藥", category: "藥品＆應急", targetQty: 1, unit: "組", note: null, proposedBy: null },
+  { id: "gear:heat", name: "暖暖包（貼式＋手握）", category: "保暖＆衣物", targetQty: 30, unit: "片", note: null, proposedBy: null },
+  { id: "gear:motion", name: "暈車藥", category: "藥品＆應急", targetQty: 1, unit: "盒", note: null, proposedBy: null },
+  { id: "gear:tripod", name: "雪地腳架（拍極光用）", category: "其他", targetQty: 1, unit: "支", note: null, proposedBy: null },
+  { id: "gear:power", name: "高容量行動電源", category: "電子＆充電", targetQty: 2, unit: "顆", note: null, proposedBy: null },
 ];
 
 export const PACKING_SEEDS: Omit<PackItem, "checked" | "custom">[] = [
@@ -87,17 +87,34 @@ export function isGearCategory(value: string): value is GearCategory {
 }
 
 const LEGACY_GEAR: Record<string, GearCategory> = {
-  車用充電: "充電＆轉接",
-  飲食煮飯: "飲食＆自煮",
-  藥品保暖: "藥品＆保暖",
-  攝影其他: "攝影＆其他",
+  "充電＆轉接": "電子＆充電",
+  "車用＆導航": "電子＆充電",
+  "車用充電": "電子＆充電",
+  "飲食＆自煮": "飲食＆生活",
+  "飲食煮飯": "飲食＆生活",
+  "藥品＆保暖": "藥品＆應急",
+  "藥品保暖": "藥品＆應急",
+  "攝影＆其他": "其他",
+  "攝影其他": "其他",
 };
 
-/** Older saved lists used shorter category names. Seed ids keep the car charger with the car. */
+/** Seed rows whose old bucket should not follow the generic rename. */
+const SEED_CATEGORY: Record<string, GearCategory> = {
+  "gear:car": "電子＆充電",
+  "gear:power": "電子＆充電",
+  "gear:heat": "保暖＆衣物",
+  "gear:tripod": "其他",
+};
+
+/**
+ * Map a stored category onto the current buckets.
+ * A value that is already current is kept. Known seed ids remap before the
+ * generic legacy table, so 暖暖包 leaves 藥品 and 行動電源 leaves 攝影.
+ */
 export function normalizeGearCategory(value: string, id?: string): GearCategory {
-  if (id === "gear:car") return "車用＆導航";
   if (isGearCategory(value)) return value;
-  return LEGACY_GEAR[value] ?? "攝影＆其他";
+  if (id && SEED_CATEGORY[id]) return SEED_CATEGORY[id];
+  return LEGACY_GEAR[value] ?? "其他";
 }
 
 export function isPackCategory(value: string): value is PackCategory {

@@ -57,6 +57,7 @@ export type PublicExpense = {
   split: string[];
   custom: { nickname: string; amount: number }[] | null;
   twdCents: number;
+  settled: boolean;
 };
 
 export type PublicMemory = {
@@ -138,6 +139,8 @@ export type Expense = {
   splitIds: string[];
   custom: { participantId: string; amount: number }[] | null;
   createdAt: string;
+  /** Absent on documents saved before per-expense settlement. Treat as false. */
+  settled?: boolean;
 };
 
 export type Settlement = {

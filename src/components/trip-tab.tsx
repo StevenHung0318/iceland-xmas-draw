@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/client";
+import { formatCelsius } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
-import type { LiveReport } from "@/lib/live";
-import { FLIGHT_GROUPS, formatDay, HINGE_DATE, ITINERARY, STOP_CATEGORIES, type StopCategory } from "@/lib/trip-data";
-import { tripFocus, tripPhase, type TripFocus } from "@/lib/trip-phase";
+import { auroraDetail, type LiveReport } from "@/lib/live";
+import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, STOP_CATEGORIES, uniqueTripDates, type FlightLeg, type StopCategory } from "@/lib/trip-data";
+import { initialTripDate, tripFocus, tripPhase, type TripFocus } from "@/lib/trip-phase";
 import { ProfileButton } from "./profile-button";
 
 import { GearPanel } from "./gear-panel";
@@ -74,13 +75,7 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
       {focus.kind !== "return" ? <AuroraCard focus={focus} /> : null}
       <RoadFocus focus={focus} />
       {focus.flight === "summary" || focus.flight === "quiet" ? <Flights quiet={focus.flight === "quiet"} /> : null}
-      {focus.highlightDate ? (
-        <section className="mt-4">
-          <h2 className="m-0 font-serif text-xl">今天</h2>
-          <div className="mt-2"><DayCard date={focus.highlightDate} hub={hub} onHub={onHub} today /></div>
-        </section>
-      ) : null}
-      <Itinerary hub={hub} onHub={onHub} skip={focus.highlightDate} />
+      <DaySwitcher hub={hub} onHub={onHub} now={now} />
     </>
   );
 }
@@ -144,51 +139,91 @@ function useLive() {
 
 function AuroraCard({ focus }: { focus: TripFocus }) {
   const report = useLive();
+  const [open, setOpen] = useState(false);
   const place = report?.places.find((item) => item.id === focus.placeId);
+  const detail = auroraDetail(report?.kp ?? null, place?.cloud ?? null);
+  const percent = place?.percent === null || place?.percent === undefined ? "—" : `${place.percent}%`;
   return (
     <section className="hub-card mt-3 p-4" data-testid="live-aurora">
-      <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel}</p>
-      <p className="chance">{place?.percent === null || place?.percent === undefined ? "—" : `${place.percent}%`}</p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="m-0 text-sm font-bold text-[#4b5b53]">{focus.auroraLabel}</p>
+        <button type="button" className="info-btn" aria-expanded={open} aria-label="極光計算" onClick={() => setOpen((value) => !value)}>i</button>
+      </div>
+      <p className="chance">{percent}</p>
       <p className="m-0 text-sm font-bold text-[#13221c]">看到極光機率</p>
-      <p className="mt-2 text-sm font-semibold text-[#13221c]">{place?.advice ?? "整理中"}</p>
-      <p className="mt-1 text-sm text-[#4b5b53]">{place?.sky ?? "雲量整理中"}</p>
+      {open ? (
+        <div className="info-pop" role="note">
+          <p>{detail.kp}</p>
+          <p>{detail.cloud}</p>
+          <p>{detail.note}</p>
+        </div>
+      ) : null}
     </section>
   );
 }
 
 function RoadFocus({ focus }: { focus: TripFocus }) {
   const report = useLive();
-  const [open, setOpen] = useState(false);
   const roads = report?.roads ?? [];
   const primary = roads.find((road) => road.id === focus.placeId) ?? roads[0];
-  const others = roads.filter((road) => road.id !== primary?.id);
   return (
     <section className="mt-3" data-testid="live-roads">
       {primary ? <RoadCard road={primary} /> : <p className="text-sm text-[#e7c87e]">路況讀取中</p>}
-      {others.length > 0 ? (
-        <>
-          <button type="button" className="quiet-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-            {open ? "收合其他路段" : `查看其他 ${others.length} 條路段`}
-          </button>
-          {open ? (
-            <div className="mt-2 grid gap-2">
-              {others.map((road) => <RoadCard key={road.id} road={road} />)}
-            </div>
-          ) : null}
-        </>
-      ) : null}
     </section>
   );
 }
 
 function RoadCard({ road }: { road: NonNullable<LiveReport["roads"][number]> }) {
   const title = road.level === "green" ? "路況順暢" : road.level === "amber" ? "注意強風／路面結冰" : "天氣惡劣／能見度低";
+  const temp = road.tempC === null ? "" : ` · ${formatCelsius(road.tempC)}`;
+  const gust = road.gust === null ? "" : ` · 陣風 ${road.gust} m/s`;
   return (
     <article className={`road-card is-${road.level}`}>
       <p className="m-0 font-bold">{road.name}</p>
       <p className="m-0 text-sm font-bold">{title}</p>
-      <p className="m-0 text-sm">{road.detail}{road.tempC === null ? "" : ` · ${road.tempC}°`}{road.gust === null ? "" : ` · 陣風 ${road.gust} m/s`}</p>
+      <p className="m-0 text-sm">{road.detail}{temp}{gust}</p>
     </article>
+  );
+}
+
+function FlightLegCard({ leg }: { leg: FlightLeg }) {
+  return (
+    <article className="flight-leg">
+      <div className="flight-ends">
+        <div className="flight-end">
+          <strong>{leg.depart.code}</strong>
+          <span>{leg.depart.place}</span>
+          <time>{leg.depart.when}</time>
+        </div>
+        <span className="flight-arrow" aria-hidden="true">→</span>
+        <div className="flight-end is-arrive">
+          <strong>{leg.arrive.code}</strong>
+          <span>{leg.arrive.place}</span>
+          <time>{leg.arrive.when}</time>
+        </div>
+      </div>
+      {leg.carrier ? <p className="flight-line">{leg.carrier}</p> : null}
+      {leg.pills.length > 0 ? (
+        <div className="flight-pills">
+          {leg.pills.map((pill) => (
+            <span key={pill.text} className={pill.tone === "warn" ? "flight-pill is-warn" : "flight-pill"}>{pill.text}</span>
+          ))}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function FlightBoard({ groups }: { groups: typeof FLIGHT_GROUPS }) {
+  return (
+    <div className="flight-board">
+      {groups.map((group) => (
+        <section key={group.title} className="flight-group">
+          <h3>{group.title}</h3>
+          {group.legs.map((leg) => <FlightLegCard key={leg.route} leg={leg} />)}
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -197,16 +232,7 @@ function FlightSpotlight({ mode }: { mode: "mid" | "return" }) {
   if (!group) return null;
   return (
     <section className="hub-card mt-3 p-4">
-      <h2 className="m-0 font-serif text-xl text-[#13221c]">{group.title}</h2>
-      <ul className="mt-2 grid gap-2">
-        {group.legs.map((leg) => (
-          <li key={leg.route}>
-            <p className="m-0 text-sm font-bold text-[#13221c]">{leg.from} → {leg.to}</p>
-            <p className="mt-1 text-sm text-[#13221c]">{leg.route}</p>
-            {leg.warn ? <p className="mt-2 text-sm font-bold text-[#8e1515]">注意 · {leg.warn}</p> : null}
-          </li>
-        ))}
-      </ul>
+      <FlightBoard groups={[group]} />
     </section>
   );
 }
@@ -219,50 +245,65 @@ function Flights({ quiet }: { quiet: boolean }) {
         <span className="text-sm font-bold text-[#13221c]">{quiet ? "航班" : "12/20 23:00 桃園出發"}</span>
         <span className="text-sm font-bold text-[#4b5b53]">{open ? "收合" : "展開"}</span>
       </button>
-      {open ? (
-        <div className="mt-3 grid gap-4">
-          {FLIGHT_GROUPS.map((group) => (
-            <div key={group.title}>
-              <h3 className="m-0 text-sm font-bold text-[#4b5b53]">{group.title}</h3>
-              <ul className="mt-2 grid gap-2">
-                {group.legs.map((leg) => (
-                  <li key={leg.route}>
-                    <p className="m-0 text-sm font-bold text-[#13221c]">{leg.from} → {leg.to}</p>
-                    <p className="mt-1 text-sm text-[#13221c]">{leg.route}</p>
-                    {leg.meta ? <p className="mt-1 text-sm text-[#4b5b53]">{leg.meta}</p> : null}
-                    {leg.warn ? <p className="mt-2 text-sm font-bold text-[#8e1515]">注意 · {leg.warn}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {open ? <div className="mt-3"><FlightBoard groups={FLIGHT_GROUPS} /></div> : null}
     </section>
   );
 }
 
-function Itinerary({ hub, onHub, skip }: { hub: HubState | null; onHub: (next: HubState) => void; skip: string | null }) {
+function DaySwitcher({ hub, onHub, now }: { hub: HubState | null; onHub: (next: HubState) => void; now: number | null }) {
+  const dates = uniqueTripDates();
+  const fallback = now === null ? dates[0] : initialTripDate(now);
+  const [picked, setPicked] = useState<string | null>(null);
+  const current = picked && dates.includes(picked) ? picked : fallback;
+  const index = Math.max(0, dates.indexOf(current));
+  const startX = useRef(0);
+
+  useEffect(() => {
+    document.getElementById(`day-pill-${current}`)?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [current]);
+
+  function go(next: number) {
+    const date = dates[next];
+    if (date) setPicked(date);
+  }
+
   return (
-    <div className="mt-5">
-      {ITINERARY.map((section) => {
-        const dates = section.dates.filter((date) => date !== skip);
-        if (dates.length === 0) return null;
-        return (
-          <section key={section.id} className="mt-4">
-            <div className="flex items-baseline justify-between">
-              <h2 className="m-0 font-serif text-xl">{section.title}</h2>
-              <p className="m-0 text-sm font-semibold text-[#e7c87e]">{section.hint}</p>
-            </div>
-            <div className="mt-2 grid gap-2">
-              {dates.map((date) => (
-                <DayCard key={`${section.id}-${date}`} date={date} hub={hub} onHub={onHub} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+    <section className="mt-5" data-testid="day-switcher">
+      <div className="day-head">
+        <button type="button" className="day-nav" aria-label="前一天" disabled={index <= 0} onClick={() => go(index - 1)}>‹</button>
+        <h2 className="m-0 font-serif text-xl">{daySectionTitle(current)}</h2>
+        <button type="button" className="day-nav" aria-label="後一天" disabled={index >= dates.length - 1} onClick={() => go(index + 1)}>›</button>
+      </div>
+      <div className="day-rail" role="tablist" aria-label="行程日期">
+        {dates.map((date) => {
+          const label = formatDay(date).split(" ")[0];
+          return (
+            <button
+              key={date}
+              id={`day-pill-${date}`}
+              type="button"
+              role="tab"
+              aria-selected={date === current}
+              className={date === current ? "day-pill is-on" : "day-pill"}
+              onClick={() => setPicked(date)}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <div
+        className="mt-3"
+        onTouchStart={(event) => { startX.current = event.changedTouches[0]?.clientX ?? 0; }}
+        onTouchEnd={(event) => {
+          const dx = (event.changedTouches[0]?.clientX ?? 0) - startX.current;
+          if (dx > 48) go(index - 1);
+          if (dx < -48) go(index + 1);
+        }}
+      >
+        <DayCard date={current} hub={hub} onHub={onHub} today={current === fallback} />
+      </div>
+    </section>
   );
 }
 
@@ -303,7 +344,7 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
         </h3>
         <button type="button" className="text-btn" onClick={() => setOpen((value) => !value)}>{open ? "取消" : "新增"}</button>
       </div>
-      {stops.length === 0 ? <p className="mt-1 text-sm text-[#4b5b53]">行程待確認，可隨時新增景點與住宿</p> : null}
+      {stops.length === 0 ? <p className="mt-1 text-sm text-[#4b5b53]">尚未安排</p> : null}
       <ul className="mt-2 grid gap-2">
         {stops.map((stop) => (
           <li key={stop.id} className="rounded-xl bg-[#fffaf0] px-3 py-2 ring-1 ring-[#eadfcd]">

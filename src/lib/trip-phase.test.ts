@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
+import { daySectionTitle, uniqueTripDates } from "./trip-data";
+import { initialTripDate, surpriseTabsVisible, tripFocus, tripPhase } from "./trip-phase";
 
 test("countdown runs until 2026-12-20 23:00 Taipei", () => {
   const phase = tripPhase(Date.parse("2026-12-20T14:59:00.000Z"));
@@ -33,6 +34,21 @@ test("the trip tab leads with the place for that Taipei day", () => {
   assert.equal(tripFocus(Date.parse("2026-12-30T04:00:00.000Z"), [{ date: "2026-12-30", text: "冰河湖散步" }]).placeId, "jokulsarlon");
   assert.equal(tripFocus(Date.parse("2027-01-04T04:00:00.000Z")).flight, "return");
   assert.equal(tripFocus(Date.parse("2027-01-05T04:00:00.000Z")).kind, "home");
+});
+
+test("the day switcher has 17 unique days and starts on day 1 before departure", () => {
+  const dates = uniqueTripDates();
+  assert.equal(dates.length, 17);
+  assert.equal(new Set(dates).size, 17);
+  assert.equal(dates[0], "2026-12-20");
+  assert.equal(dates[16], "2027-01-05");
+  assert.equal(dates.filter((date) => date === "2026-12-26").length, 1);
+  assert.equal(daySectionTitle("2026-12-20"), "出發");
+  assert.equal(daySectionTitle("2026-12-22"), "芬蘭段");
+  assert.equal(daySectionTitle("2026-12-26"), "轉場");
+  assert.equal(daySectionTitle("2026-12-30"), "冰島段");
+  assert.equal(initialTripDate(Date.parse("2026-12-13T04:00:00.000Z")), "2026-12-20");
+  assert.equal(initialTripDate(Date.parse("2026-12-22T04:00:00.000Z")), "2026-12-22");
 });
 
 test("letters and the recap stay hidden until the finale, except in preview", () => {

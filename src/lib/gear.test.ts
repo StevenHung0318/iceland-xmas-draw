@@ -4,10 +4,13 @@ import test from "node:test";
 import {
   canDeleteGear,
   claimedQty,
+  GEAR_CATEGORIES,
   gearBadgeLabel,
   gearStatus,
+  isGearCategory,
   maxMineQty,
   mySyncedGear,
+  normalizeGearCategory,
   packingProgress,
   seedGear,
   setMyClaim,
@@ -105,6 +108,28 @@ test("personal suitcase syncs the viewer's quantity and packed toggle", () => {
   const again = mySyncedGear([unpacked], "a");
   assert.equal(again[0]?.packed, false);
   assert.deepEqual(unifiedPackingProgress(again, personal), { done: 1, total: 3 });
+});
+
+test("stored gear categories stay readable after the bucket rename", () => {
+  assert.deepEqual([...GEAR_CATEGORIES], ["電子＆充電", "保暖＆衣物", "飲食＆生活", "藥品＆應急", "其他"]);
+  assert.equal(GEAR_CATEGORIES.includes("車用＆導航" as never), false);
+  assert.equal(normalizeGearCategory("電子＆充電"), "電子＆充電");
+  assert.equal(normalizeGearCategory("充電＆轉接"), "電子＆充電");
+  assert.equal(normalizeGearCategory("車用＆導航"), "電子＆充電");
+  assert.equal(normalizeGearCategory("車用充電"), "電子＆充電");
+  assert.equal(normalizeGearCategory("飲食＆自煮"), "飲食＆生活");
+  assert.equal(normalizeGearCategory("飲食煮飯"), "飲食＆生活");
+  assert.equal(normalizeGearCategory("藥品＆保暖"), "藥品＆應急");
+  assert.equal(normalizeGearCategory("藥品保暖"), "藥品＆應急");
+  assert.equal(normalizeGearCategory("攝影＆其他"), "其他");
+  assert.equal(normalizeGearCategory("攝影其他"), "其他");
+  assert.equal(normalizeGearCategory("不存在的分類"), "其他");
+  assert.equal(normalizeGearCategory("藥品＆保暖", "gear:heat"), "保暖＆衣物");
+  assert.equal(normalizeGearCategory("攝影＆其他", "gear:power"), "電子＆充電");
+  assert.equal(normalizeGearCategory("車用＆導航", "gear:car"), "電子＆充電");
+  assert.equal(normalizeGearCategory("攝影＆其他", "gear:tripod"), "其他");
+  assert.equal(normalizeGearCategory("保暖＆衣物", "gear:heat"), "保暖＆衣物");
+  for (const item of seedGear()) assert.equal(isGearCategory(item.category), true);
 });
 
 test("only the proposer can delete, and not after someone else has claimed", () => {

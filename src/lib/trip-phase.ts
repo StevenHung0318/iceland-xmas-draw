@@ -1,3 +1,5 @@
+import { uniqueTripDates } from "./trip-data";
+
 const DEPARTURE_AT = Date.parse("2026-12-20T15:00:00.000Z");
 const FIRST_DAY = "2026-12-20";
 const LAST_DAY = "2027-01-05";
@@ -16,6 +18,16 @@ export function taipeiDate(ms: number): string {
 function dayNumber(iso: string): number {
   const [year, month, day] = iso.split("-").map(Number);
   return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+}
+
+/** Day 1 before departure, the Taipei calendar day during the trip, the last day after. */
+export function initialTripDate(now: number): string {
+  const today = taipeiDate(now);
+  const dates = uniqueTripDates();
+  const first = dates[0] ?? FIRST_DAY;
+  if (dates.includes(today)) return today;
+  if (today < first) return first;
+  return dates[dates.length - 1] ?? first;
 }
 
 /** Countdown until 2026-12-20 23:00 Taipei, then the trip day, then the closing line. */

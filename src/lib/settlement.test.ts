@@ -90,6 +90,24 @@ test("custom shares and a settle-up payment update the nets", () => {
   assert.deepEqual(settled(after, transfers), [0, 0, 0]);
 });
 
+test("a settled expense drops out of who owes whom and a missing flag stays open", () => {
+  const balances = netBalances(
+    [
+      { amount: 100, currency: "TWD", payerId: "a", splitIds: ["a", "b"], settled: true },
+      { amount: 40, currency: "TWD", payerId: "b", splitIds: ["a", "b"] },
+    ],
+    FALLBACK_TWD_PER_UNIT,
+    ["a", "b"],
+  );
+  assert.deepEqual(balances.map((row) => row.cents), [-2000, 2000]);
+  const open = netBalances(
+    [{ amount: 10, currency: "TWD", payerId: "a", splitIds: ["a", "b"] }],
+    FALLBACK_TWD_PER_UNIT,
+    ["a", "b"],
+  );
+  assert.deepEqual(open.map((row) => row.cents), [500, -500]);
+});
+
 test("partial multi-currency nets round and still clear to zero", () => {
   const balances = netBalances(
     [

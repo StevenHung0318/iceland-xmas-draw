@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { pickWinnerId } from "./draw";
+
 import { isAvatarData, isMemoryPhoto } from "./avatar";
 import { collectMemoryPhotos } from "./photos";
 import { readEventPid } from "./event-session";
@@ -24,7 +26,7 @@ import { renameMe } from "./service";
 import { getStore } from "./store";
 import { isCurrency } from "./settlement";
 import { isExpenseCategory, isStopCategory, TRIP_DATE_SET } from "./trip-data";
-import { surpriseOpen } from "./trip-phase";
+import { surpriseOpen, tripPhase } from "./trip-phase";
 import type { Participant, RoomDoc } from "./types";
 import { optionalText, requireText, sameName } from "./validate";
 
@@ -64,6 +66,7 @@ function normalize(doc: TripDoc): TripDoc {
     mode: expense.mode === "custom" ? "custom" : "equal",
     custom: expense.custom ?? null,
     splitIds: expense.splitIds ?? [],
+    settled: expense.settled === true,
   }));
   loose.settlements ??= [];
   loose.memories = (loose.memories ?? []).map((memory) => {
@@ -395,6 +398,19 @@ export async function postExpense(body: Record<string, unknown>): Promise<HubSta
       trip.settlements.push({ id: randomUUID(), fromId, toId, cents, createdAt: new Date().toISOString() });
       return trip;
     }
+    if (body.op === "toggle-settled") {
+      const current = trip.expenses.find((item) => item.id === body.id);
+      if (!current) throw new AppError("找不到這筆帳", 404);
+      if (typeof body.settled !== "boolean") throw new AppError("請再試一次", 400);
+      current.settled = body.settled;
+      return trip;
+    }
+    if (body.op === "settle-trip") {
+      if (!isPreviewMode() && tripPhase(Date.now()).kind !== "done") throw new AppError("旅程結束後才能整趟結清", 400);
+      for (const expense of trip.expenses) expense.settled = true;
+      trip.settlements = [];
+      return trip;
+    }
     if (trip.expenses.length >= 400) throw new AppError("帳太長了", 400);
     trip.expenses.push(expenseFrom(room, body, new Date().toISOString(), randomUUID()));
     return trip;
@@ -408,6 +424,7 @@ export async function patchExpense(body: Record<string, unknown>): Promise<HubSt
     const current = trip.expenses.find((item) => item.id === body.id);
     if (!current) throw new AppError("找不到這筆帳", 404);
     const next = expenseFrom(room, body, current.createdAt, current.id);
+    next.settled = current.settled === true;
     trip.expenses[trip.expenses.indexOf(current)] = next;
     return trip;
   });
@@ -503,7 +520,7 @@ export async function postWheel(body: Record<string, unknown>): Promise<{ hub: H
     const memberIds = idsByNames(room, body.members, "請選參加的人");
     if (memberIds.length < 2) throw new AppError("至少兩個人才抽得起來", 400);
     if (trip.draws.length >= 80) trip.draws.shift();
-    const winnerId = memberIds[Math.floor(Math.random() * memberIds.length)] ?? memberIds[0];
+    const winnerId = pickWinnerId(memberIds);
     const draw: Draw = { id: randomUUID(), topic, memberIds, winnerId, createdAt: new Date().toISOString() };
     trip.draws.push(draw);
     winner = room.participants.find((entry) => entry.id === winnerId)?.nickname ?? "";

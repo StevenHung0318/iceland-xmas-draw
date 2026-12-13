@@ -65,11 +65,15 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
       payerId: expense.payerId,
       splitIds: expense.splitIds,
       custom: expense.mode === "custom" ? expense.custom?.map((share) => ({ id: share.participantId, amount: share.amount })) : null,
+      settled: expense.settled === true,
     })),
     rates,
     ids,
   );
-  const balances = applySettlements(rawBalances, doc.settlements.map((item) => ({ fromId: item.fromId, toId: item.toId, cents: item.cents })));
+  const anyOpen = doc.expenses.some((expense) => expense.settled !== true);
+  const balances = anyOpen
+    ? applySettlements(rawBalances, doc.settlements.map((item) => ({ fromId: item.fromId, toId: item.toId, cents: item.cents })))
+    : rawBalances;
   const transfers = minCashFlow(balances).sort((a, b) => b.cents - a.cents || a.from.localeCompare(b.from));
   const items = [...doc.expenses].reverse().map((expense) => ({
     id: expense.id,
@@ -82,6 +86,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
     split: expense.splitIds.map(nickname),
     custom: expense.custom?.map((share) => ({ nickname: nickname(share.participantId), amount: share.amount })) ?? null,
     twdCents: toTwdCents(expense.amount, expense.currency, rates),
+    settled: expense.settled === true,
   }));
   const categoryCents = new Map<string, number>();
   const paid = new Map<string, number>();

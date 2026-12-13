@@ -12,12 +12,20 @@ export function isStopCategory(value: string): value is StopCategory {
   return (STOP_CATEGORIES as readonly string[]).includes(value);
 }
 
+export type FlightStop = { when: string; code: string; place: string };
+
+export type FlightPill = { tone: "info" | "warn"; text: string };
+
 export type FlightLeg = {
   from: string;
   to: string;
   route: string;
   meta: string | null;
   warn: string | null;
+  depart: FlightStop;
+  arrive: FlightStop;
+  carrier: string | null;
+  pills: FlightPill[];
 };
 
 export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
@@ -30,6 +38,13 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
         route: "TPE 桃園 T2 → DXB 杜拜 T3",
         meta: "阿聯酋 EK367 · 轉機 3h45m · 行李直掛",
         warn: null,
+        depart: { when: "12/20 23:00", code: "TPE", place: "桃園 T2" },
+        arrive: { when: "12/21 04:45", code: "DXB", place: "杜拜 T3" },
+        carrier: "阿聯酋 EK367",
+        pills: [
+          { tone: "info", text: "轉機 3h45m" },
+          { tone: "info", text: "行李直掛" },
+        ],
       },
       {
         from: "12/21 08:30",
@@ -37,6 +52,13 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
         route: "DXB 杜拜 T3 → CPH 哥本哈根 T3",
         meta: "阿聯酋 EK151",
         warn: "轉機 4h30m · 可能須領取並重新托運行李",
+        depart: { when: "12/21 08:30", code: "DXB", place: "杜拜 T3" },
+        arrive: { when: "12/21 12:30", code: "CPH", place: "哥本哈根 T3" },
+        carrier: "阿聯酋 EK151",
+        pills: [
+          { tone: "info", text: "轉機 4h30m" },
+          { tone: "warn", text: "可能須領取並重新托運行李" },
+        ],
       },
       {
         from: "12/21 17:00",
@@ -44,6 +66,10 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
         route: "CPH 哥本哈根 T3 → RVN 羅瓦涅米",
         meta: "北歐航空 SK1976",
         warn: null,
+        depart: { when: "12/21 17:00", code: "CPH", place: "哥本哈根 T3" },
+        arrive: { when: "12/21 20:15", code: "RVN", place: "羅瓦涅米" },
+        carrier: "北歐航空 SK1976",
+        pills: [],
       },
     ],
   },
@@ -56,6 +82,10 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
         route: "HEL 赫爾辛基 → KEF 雷克雅維克",
         meta: null,
         warn: null,
+        depart: { when: "12/26 15:20", code: "HEL", place: "赫爾辛基" },
+        arrive: { when: "12/26 17:15", code: "KEF", place: "雷克雅維克" },
+        carrier: null,
+        pills: [],
       },
     ],
   },
@@ -68,6 +98,13 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
         route: "KEF 雷克雅維克 → TPE 台北 T2",
         meta: null,
         warn: "於倫敦轉機 · 領取並重新托運行李",
+        depart: { when: "01/04 07:40", code: "KEF", place: "雷克雅維克" },
+        arrive: { when: "01/05 15:35 (+1)", code: "TPE", place: "台北 T2" },
+        carrier: null,
+        pills: [
+          { tone: "info", text: "倫敦轉機" },
+          { tone: "warn", text: "領取並重新托運行李" },
+        ],
       },
     ],
   },
@@ -107,3 +144,22 @@ export const ITINERARY: { id: string; title: string; hint: string; dates: string
 
 export const TRIP_DATE_SET = new Set(ITINERARY.flatMap((section) => section.dates));
 export const HINGE_DATE = "2026-12-26";
+
+/** 12/26 sits in both the Finland and Iceland lists. The switcher shows it once. */
+export function uniqueTripDates(): string[] {
+  const seen = new Set<string>();
+  const dates: string[] = [];
+  for (const section of ITINERARY) {
+    for (const date of section.dates) {
+      if (seen.has(date)) continue;
+      seen.add(date);
+      dates.push(date);
+    }
+  }
+  return dates;
+}
+
+export function daySectionTitle(date: string): string {
+  if (date === HINGE_DATE) return "轉場";
+  return ITINERARY.find((section) => section.dates.includes(date))?.title ?? "";
+}

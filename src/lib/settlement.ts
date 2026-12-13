@@ -17,6 +17,8 @@ export type ShareExpense = {
   splitIds: string[];
   /** Exact shares in the expense currency. When set, they replace the equal split. */
   custom?: { id: string; amount: number }[] | null;
+  /** On-the-spot payoff. Missing means still open, so older documents stay valid. */
+  settled?: boolean;
 };
 
 export type SettlementPay = { fromId: string; toId: string; cents: number };
@@ -64,6 +66,7 @@ export function netBalances(expenses: ShareExpense[], rates: RateTable, people: 
   const nets = new Map<string, number>();
   for (const id of people) nets.set(id, 0);
   for (const expense of expenses) {
+    if (expense.settled) continue;
     const cents = toTwdCents(expense.amount, expense.currency, rates);
     const shares = expenseShares(expense, rates);
     nets.set(expense.payerId, (nets.get(expense.payerId) ?? 0) + cents);

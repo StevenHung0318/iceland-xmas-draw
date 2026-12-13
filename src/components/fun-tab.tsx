@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Avatar, compressImage } from "@/components/avatar";
 import { ApiError } from "@/lib/client";
 import type { HubState, PublicDraw, PublicMemory, PublicPerson, Recap } from "@/lib/hub-types";
 import { formatTwd } from "@/lib/settlement";
 import { surpriseTabsVisible } from "@/lib/trip-phase";
-import { wheelSlices } from "@/lib/wheel";
 
 import { Modal } from "./modal";
 import { ProfileButton } from "./profile-button";
@@ -27,7 +26,7 @@ export function FunTab({ preview = false }: { preview?: boolean }) {
     { id: "memories", label: "經典回憶" },
   ];
   if (showSurprise) tabs.push({ id: "notes", label: "留言", testId: "fun-notes", mark: previewMark });
-  tabs.push({ id: "wheel", label: "轉盤", testId: "fun-wheel" });
+  tabs.push({ id: "wheel", label: "抽籤", testId: "fun-wheel" });
   if (showSurprise) tabs.push({ id: "recap", label: "結案", testId: "fun-recap", mark: previewMark });
   return (
     <main className="hub-main" data-testid="hub-fun">
@@ -272,39 +271,31 @@ function DraftCard({ label, initial, onSave, person }: { label: string; initial:
 function WheelPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
   const [topic, setTopic] = useState("");
   const [selected, setSelected] = useState<string[]>(hub.people.map((person) => person.nickname));
-  const [spinning, setSpinning] = useState(false);
-  const [rotation, setRotation] = useState(0);
+  const [phase, setPhase] = useState<"idle" | "shake" | "reveal">("idle");
   const [winner, setWinner] = useState<string | null>(null);
-  const [burst, setBurst] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const people = hub.people.filter((person) => selected.includes(person.nickname));
+  const winnerPerson = people.find((person) => person.nickname === winner) ?? hub.people.find((person) => person.nickname === winner) ?? null;
 
   function toggle(name: string) {
     setSelected((current) => (current.includes(name) ? current.filter((item) => item !== name) : [...current, name]));
   }
 
   async function spin() {
-    if (spinning || people.length < 2 || !topic.trim()) return;
+    if (phase === "shake" || people.length < 2 || !topic.trim()) return;
     setError(null);
     setWinner(null);
-    setBurst(false);
-    setSpinning(true);
+    setPhase("shake");
     try {
       const result = await saveHub("/api/hub/wheel", { topic: topic.trim(), members: selected }) as unknown as { hub: HubState; winner: string };
-      const names = people.map((person) => person.nickname);
-      const index = Math.max(0, names.indexOf(result.winner));
-      const slice = 360 / names.length;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const next = rotation + 360 * 6 + (360 - (index * slice + slice / 2) - (rotation % 360) + 360) % 360;
-      setRotation(next);
       window.setTimeout(() => {
         setWinner(result.winner);
-        setBurst(true);
-        setSpinning(false);
+        setPhase("reveal");
         onHub(result.hub);
-      }, reduce ? 0 : 4200);
+      }, reduce ? 0 : 2800);
     } catch (caught) {
-      setSpinning(false);
+      setPhase("idle");
       setError(caught instanceof ApiError ? caught.message : "請再試一次");
     }
   }
@@ -324,19 +315,9 @@ function WheelPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => 
           ))}
         </div>
         {people.length < 2 ? <p className="mt-3 text-sm font-bold text-[#4b5b53]" data-testid="wheel-need-two">至少選 2 位團員才能開始抽</p> : null}
-        <div className="wheel-stage mt-4">
-          <div className={`pointer ${spinning ? "is-ticking" : ""}`} aria-hidden="true" />
-          <PrizeWheel people={people} rotation={rotation} />
-          {burst ? <Confetti /> : null}
-        </div>
+        <CapsuleDraw people={people} phase={phase} winner={winnerPerson} topic={topic} />
         {error ? <p className="mt-2 text-sm font-bold text-[#8e1515]">{error}</p> : null}
-        <button type="button" className="btn btn-gold btn-block mt-4" disabled={spinning || people.length < 2 || !topic.trim()} onClick={() => void spin()}>{spinning ? "轉著" : "開始抽"}</button>
-        {winner && !spinning ? (
-          <div className="winner-card" data-testid="wheel-winner">
-            <span>{topic}</span>
-            <strong>{winner}</strong>
-          </div>
-        ) : null}
+        <button type="button" className="btn btn-gold btn-block mt-4" disabled={phase === "shake" || people.length < 2 || !topic.trim()} onClick={() => void spin()}>{phase === "shake" ? "搖著" : "開始抽"}</button>
       </div>
       <h3 className="on-forest mt-5 font-serif text-xl">過往紀錄</h3>
       <ul className="mt-2 grid gap-2">
@@ -346,27 +327,26 @@ function WheelPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => 
   );
 }
 
-function PrizeWheel({ people, rotation }: { people: PublicPerson[]; rotation: number }) {
-  const slices = useMemo(() => wheelSlices(Math.max(people.length, 1)), [people.length]);
+function CapsuleDraw({ people, phase, winner, topic }: { people: PublicPerson[]; phase: "idle" | "shake" | "reveal"; winner: PublicPerson | null; topic: string }) {
+  const capsules = people.length > 0 ? people : [{ nickname: "?", initial: "?", color: "#14532d", avatar: null }];
   return (
-    <svg className="prize-wheel" viewBox="0 0 200 200" style={{ transform: `rotate(${rotation}deg)` }} role="img" aria-label="轉盤">
-      {slices.map((slice, index) => {
-        const name = people[index] ? [...people[index].nickname].slice(0, 4).join("") : "";
-        return (
-          <g key={people[index]?.nickname ?? "solo"}>
-            {slice.kind === "circle" ? <circle cx="100" cy="100" r="90" fill={slice.fill} /> : <path d={slice.d} fill={slice.fill} />}
-            {name ? (
-              <text x={slice.tx} y={slice.ty} fill={slice.ink} fontSize={name.length > 3 ? 11 : 14} fontWeight="700" textAnchor="middle" dominantBaseline="middle">
-                {name}
-              </text>
-            ) : null}
-          </g>
-        );
-      })}
-      <circle cx="100" cy="100" r="93" fill="none" stroke="#e7c87e" strokeWidth="5" />
-      <circle cx="100" cy="100" r="12" fill="#e7c87e" />
-      <circle cx="100" cy="100" r="5" fill="#13221c" />
-    </svg>
+    <div className={`capsule-stage is-${phase}`} data-testid="capsule-draw" aria-live="polite">
+      {phase === "reveal" && winner ? (
+        <div className="capsule-reveal" data-testid="wheel-winner">
+          <span className="capsule-shell is-open" aria-hidden="true" />
+          <Avatar person={winner} size={72} />
+          <p>{topic}</p>
+          <strong>{winner.nickname}</strong>
+          <Confetti />
+        </div>
+      ) : (
+        <div className="capsule-row">
+          {capsules.map((person, index) => (
+            <span key={person.nickname} className="capsule-shell" style={{ animationDelay: `${index * 0.08}s` }} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
