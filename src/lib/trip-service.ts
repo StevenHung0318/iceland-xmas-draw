@@ -324,7 +324,7 @@ export async function postGear(body: Record<string, unknown>): Promise<HubState>
     if (body.op === "claim") {
       const item = trip.gear.find((entry) => entry.id === body.id);
       if (!item) throw new AppError("找不到這個項目", 404);
-      trip.gear[trip.gear.indexOf(item)] = setMyClaim(item, person.id, requireInt(body.qty, 0, 99, "數量不正確"));
+      trip.gear[trip.gear.indexOf(item)] = setMyClaim(item, person.id, requireInt(body.qty, 0, 9999, "數量不正確"));
       return trip;
     }
     if (body.op === "packed") {
@@ -343,7 +343,7 @@ export async function postGear(body: Record<string, unknown>): Promise<HubState>
         id: randomUUID(),
         name: requireText(body.name, 1, 24, "請填物品名稱"),
         category: body.category,
-        targetQty: requireInt(body.targetQty, 1, 99, "請填目標數量"),
+        targetQty: requireInt(body.targetQty, 1, 9999, "請填目標數量"),
         unit: optionalText(body.unit, 8, "單位太長"),
         note: optionalText(body.note, 40, "備註太長"),
         proposedBy: person.id,

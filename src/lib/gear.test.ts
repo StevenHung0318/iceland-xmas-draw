@@ -179,12 +179,15 @@ test("a quantity draft can be cleared, and only whole numbers of at least 1 subm
   assert.equal(numericDraft("1"), "1");
   assert.equal(numericDraft(""), "");
   assert.equal(numericDraft("a1b"), "1");
-  assert.equal(numericDraft("100"), "10");
+  assert.equal(numericDraft("500"), "500");
+  assert.equal(numericDraft("10000"), "1000");
   assert.equal(parseQtyDraft(""), null);
   assert.equal(parseQtyDraft("0"), null);
   assert.equal(parseQtyDraft("1"), 1);
   assert.equal(parseQtyDraft("12"), 12);
-  assert.equal(parseQtyDraft("100"), null);
+  assert.equal(parseQtyDraft("500"), 500);
+  assert.equal(parseQtyDraft("9999"), 9999);
+  assert.equal(parseQtyDraft("10000"), null);
   assert.equal(claimActionLabel(null, 3), "我來帶");
   assert.equal(claimActionLabel(1, 1), "取消");
   assert.equal(claimActionLabel(2, 3), "我帶 2");

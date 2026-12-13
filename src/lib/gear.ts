@@ -185,12 +185,12 @@ export function mySyncedGear(items: GearItem[], participantId: string): SyncedGe
 }
 
 /** Keep only digits while a quantity is being typed, including a fully cleared field. */
-export function numericDraft(text: string, maxDigits = 2): string {
+export function numericDraft(text: string, maxDigits = 4): string {
   return text.replace(/\D/g, "").slice(0, maxDigits);
 }
 
 /** Whole number in range, or null when the draft is empty or out of range. */
-export function parseQtyDraft(text: string, min = 1, max = 99): number | null {
+export function parseQtyDraft(text: string, min = 1, max = 9999): number | null {
   if (!/^\d+$/.test(text)) return null;
   const value = Number(text);
   if (!Number.isInteger(value) || value < min || value > max) return null;

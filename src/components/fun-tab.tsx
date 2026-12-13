@@ -316,7 +316,7 @@ function WheelPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => 
         {people.length < 2 ? <p className="mt-3 text-sm font-bold text-[#4b5b53]" data-testid="wheel-need-two">至少選 2 位團員才能開始抽</p> : null}
         <CapsuleDraw people={people} phase={phase} winner={winnerPerson} topic={topic} />
         {error ? <p className="mt-2 text-sm font-bold text-[#8e1515]">{error}</p> : null}
-        <button type="button" className="btn btn-gold btn-block mt-4" disabled={phase === "shake" || people.length < 2 || !topic.trim()} onClick={() => void spin()}>{phase === "shake" ? "搖著" : "開始抽"}</button>
+        <button type="button" className="btn btn-gold btn-block draw-cta mt-4" disabled={phase === "shake" || people.length < 2 || !topic.trim()} onClick={() => void spin()}>{phase === "shake" ? "搖著" : "開始抽"}</button>
       </div>
       <h3 className="on-forest mt-5 font-serif text-xl">過往紀錄</h3>
       <ul className="mt-2 grid gap-2">
@@ -326,13 +326,59 @@ function WheelPanel({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => 
   );
 }
 
+const STARS: { x: number; y: number; r: number; o: number }[] = [
+  { x: 28, y: 22, r: 1.2, o: 0.9 },
+  { x: 64, y: 48, r: 0.8, o: 0.55 },
+  { x: 96, y: 18, r: 1.4, o: 0.8 },
+  { x: 140, y: 36, r: 0.7, o: 0.45 },
+  { x: 188, y: 14, r: 1.1, o: 0.75 },
+  { x: 230, y: 42, r: 0.9, o: 0.5 },
+  { x: 274, y: 20, r: 1.3, o: 0.85 },
+  { x: 318, y: 34, r: 0.8, o: 0.4 },
+  { x: 352, y: 16, r: 1.1, o: 0.7 },
+  { x: 48, y: 78, r: 0.6, o: 0.35 },
+  { x: 210, y: 70, r: 0.7, o: 0.4 },
+  { x: 300, y: 64, r: 0.6, o: 0.3 },
+];
+
 function CapsuleDraw({ people, phase, winner, topic }: { people: PublicPerson[]; phase: "idle" | "shake" | "reveal"; winner: PublicPerson | null; topic: string }) {
   const flakes = [8, 18, 30, 44, 57, 68, 80, 91];
   return (
     <div className={`nordic-sky is-${phase}`} data-testid="capsule-draw" aria-live="polite" aria-label={people.length > 0 ? `${people.length} 人抽籤` : "抽籤"}>
-      <span className="aurora-band is-a" aria-hidden="true" />
-      <span className="aurora-band is-b" aria-hidden="true" />
-      <span className="aurora-band is-c" aria-hidden="true" />
+      <svg className="sky-stars" viewBox="0 0 390 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        {STARS.map((star) => (
+          <circle key={`${star.x}-${star.y}`} cx={star.x} cy={star.y} r={star.r} fill="#fffaf0" opacity={star.o} />
+        ))}
+      </svg>
+      <svg className="aurora-ribbons" viewBox="0 0 390 120" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="aur-teal" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#7dffe0" stopOpacity="0" />
+            <stop offset="0.28" stopColor="#5ee0b5" stopOpacity="0.95" />
+            <stop offset="0.55" stopColor="#3ecfb0" stopOpacity="0.8" />
+            <stop offset="0.78" stopColor="#9b8cff" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#9b8cff" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="aur-green" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#b7ffd8" stopOpacity="0" />
+            <stop offset="0.4" stopColor="#8ef0c4" stopOpacity="0.75" />
+            <stop offset="0.7" stopColor="#e7c87e" stopOpacity="0.35" />
+            <stop offset="1" stopColor="#e7c87e" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="aur-violet" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#c4b5fd" stopOpacity="0" />
+            <stop offset="0.45" stopColor="#a78bfa" stopOpacity="0.45" />
+            <stop offset="1" stopColor="#7dffe0" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path className="aurora-ribbon is-a" d="M-30 78 C 50 28, 140 108, 230 52 S 360 18, 430 70" fill="none" stroke="url(#aur-teal)" strokeWidth="16" strokeLinecap="round" />
+        <path className="aurora-ribbon is-b" d="M-20 96 C 70 48, 160 118, 250 70 S 370 40, 430 88" fill="none" stroke="url(#aur-green)" strokeWidth="10" strokeLinecap="round" />
+        <path className="aurora-ribbon is-c" d="M-10 58 C 90 18, 180 86, 280 36 S 390 22, 440 54" fill="none" stroke="url(#aur-violet)" strokeWidth="8" strokeLinecap="round" />
+      </svg>
+      <svg className="snow-hill" viewBox="0 0 390 72" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 40 C 70 16, 130 52, 210 28 C 280 8, 340 40, 390 22 L 390 72 L 0 72 Z" fill="#e7e2d4" />
+        <path d="M0 50 C 80 28, 150 62, 240 38 C 310 22, 360 48, 390 34 L 390 72 L 0 72 Z" fill="#fffaf0" />
+      </svg>
       {flakes.map((left, index) => (
         <i key={left} className="flake" style={{ left: `${left}%`, animationDelay: `${index * 0.35}s`, animationDuration: `${7 + (index % 3)}s` }} />
       ))}
@@ -344,13 +390,40 @@ function CapsuleDraw({ people, phase, winner, topic }: { people: PublicPerson[];
           <strong>{winner.nickname}</strong>
         </div>
       ) : (
-        <div className="gift" aria-hidden="true">
-          <span className="gift-lid" />
-          <span className="gift-bow" />
-          <span className="gift-body" />
-        </div>
+        <GiftArt />
       )}
     </div>
+  );
+}
+
+function GiftArt() {
+  return (
+    <svg className="gift" viewBox="0 0 120 108" aria-hidden="true">
+      <defs>
+        <linearGradient id="gift-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1f6b4a" />
+          <stop offset="1" stopColor="#0f241c" />
+        </linearGradient>
+        <linearGradient id="gift-lid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f3e2b0" />
+          <stop offset="1" stopColor="#d4a853" />
+        </linearGradient>
+        <linearGradient id="gift-ribbon" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#f7e7bc" />
+          <stop offset="0.5" stopColor="#e7c87e" />
+          <stop offset="1" stopColor="#c4923e" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="60" cy="100" rx="40" ry="6" fill="#e7c87e" opacity="0.45" />
+      <rect x="24" y="46" width="72" height="50" rx="8" fill="url(#gift-body)" />
+      <rect x="52" y="46" width="16" height="50" fill="url(#gift-ribbon)" />
+      <rect x="16" y="34" width="88" height="16" rx="6" fill="url(#gift-lid)" />
+      <rect x="52" y="34" width="16" height="16" fill="url(#gift-ribbon)" />
+      <path d="M60 36 C 48 36, 40 24, 46 18 C 52 12, 60 22, 60 28 C 60 22, 68 12, 74 18 C 80 24, 72 36, 60 36 Z" fill="#fffaf0" />
+      <path d="M60 34 C 52 30, 48 22, 54 18" fill="none" stroke="#e7c87e" strokeWidth="2" strokeLinecap="round" />
+      <path d="M60 34 C 68 30, 72 22, 66 18" fill="none" stroke="#e7c87e" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="60" cy="34" r="4" fill="#e7c87e" />
+    </svg>
   );
 }
 
