@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ApiError } from "@/lib/client";
 import type { HubState, PublicExpense, PublicPerson } from "@/lib/hub-types";
-import { CURRENCIES, formatBalance, formatTwd, type Currency } from "@/lib/settlement";
+import { formatBalance, formatTwd, type Currency } from "@/lib/settlement";
 import { tripPhase } from "@/lib/trip-phase";
 
 import { Modal } from "./modal";
@@ -257,27 +257,31 @@ function ExpenseSheet({
   const ready = Number(amount) > 0 && title.trim().length > 0 && split.length > 0 && (mode === "equal" || Math.abs(remaining) < 0.02);
   const everyone = hub.people.map((person) => person.nickname);
   const allOn = everyone.length > 0 && everyone.every((name) => split.includes(name));
-  const mark = currency === "TWD" ? "NT$" : currency === "EUR" ? "€" : "kr";
 
   return (
     <Modal title="記一筆" onClose={onClose} testId="expense-modal">
       <form className="expense-sheet" onSubmit={(event) => void submit(event)}>
-        <div className="currency-seg" role="group" aria-label="幣別">
-          {CURRENCIES.map((item) => (
-            <button key={item} type="button" className={currency === item ? "is-on" : undefined} onClick={() => setCurrency(item)}>{item}</button>
-          ))}
-        </div>
-        <label className="amount-hero mt-3" htmlFor="sheet-amount">
-          <span className="amount-mark">{mark}</span>
+        <div className="amount-hero">
+          <select
+            className="currency-pick"
+            aria-label="幣別"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value as Currency)}
+          >
+            <option value="EUR">歐元</option>
+            <option value="ISK">冰島克朗</option>
+            <option value="TWD">台幣</option>
+          </select>
           <input
             id="sheet-amount"
             inputMode="decimal"
+            aria-label="金額"
             placeholder="0"
             value={amount}
             style={{ width: `calc(${Math.max(amount.length, 1)}ch + 4px)` }}
             onChange={(event) => setAmount(event.target.value)}
           />
-        </label>
+        </div>
         {currency !== "TWD" && preview !== null ? <p className="mt-2 text-center text-sm font-bold text-[#4b5b53]">約折合 {formatTwd(preview)}</p> : null}
         <label className="label mt-5" htmlFor="sheet-title">項目名稱</label>
         <input id="sheet-title" className="field" maxLength={24} placeholder="例如：超市採買、加油、晚餐" value={title} onChange={(event) => setTitle(event.target.value)} />

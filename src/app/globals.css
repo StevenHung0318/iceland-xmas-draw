@@ -1559,28 +1559,49 @@ textarea {
 
 .amount-hero {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   min-height: 84px;
   border: 0;
   border-radius: 18px;
   border-bottom: 1px solid rgba(19, 34, 28, 0.14);
   background: rgba(255, 248, 236, 0.9);
-  padding: 10px 16px 12px;
+  padding: 12px 14px;
 }
 
-.amount-mark {
-  color: #6d6458;
-  font-size: 22px;
+.currency-pick {
+  flex: none;
+  min-width: 7.5rem;
+  min-height: 44px;
+  max-width: 46%;
+  appearance: none;
+  border: 1px solid rgba(19, 34, 28, 0.14);
+  border-radius: 12px;
+  background-color: #fffaf0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%234b5b53' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 8px;
+  color: #13221c;
+  padding: 0 32px 0 12px;
+  font-size: 15px;
   font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color-scheme: light;
+  cursor: pointer;
+}
+
+.currency-pick:focus {
+  outline: 2px solid #c4a15a;
+  outline-offset: 2px;
 }
 
 .amount-hero input {
-  flex: none;
+  flex: 0 1 auto;
   width: 1ch;
-  max-width: calc(100% - 4.5rem);
+  min-width: 1.4ch;
+  max-width: calc(100% - 8.2rem);
   border: 0;
   outline: none;
   background: transparent;
