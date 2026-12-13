@@ -119,29 +119,23 @@ export const FLIGHT_GROUPS: { title: string; legs: FlightLeg[] }[] = [
       {
         from: "1/4 07:40",
         to: "1/4 10:55",
-        route: "KEF 凱夫拉維克 → LGW 倫敦蓋威克北航廈",
-        meta: "冰島航空 FI470 · 共掛 EK3384",
-        warn: "若需重掛行李時間偏緊 · 入境英國須備 UK ETA",
+        route: "KEF 凱夫拉維克 → LGW 倫敦蓋特威克北航廈",
+        meta: "冰島航空 FI470 · 阿聯酋聯程開票",
+        warn: "阿聯酋聯程開票（EK3384／EK016／EK366），蓋特威克北航廈同航廈轉機 2 小時 45 分；報到時確認行李是否直掛桃園，若需重掛時間偏緊，建議備妥 UK ETA",
         depart: { when: "1/4 07:40", code: "KEF", place: "凱夫拉維克" },
-        arrive: { when: "1/4 10:55", code: "LGW", place: "倫敦蓋威克北航廈" },
+        arrive: { when: "1/4 10:55", code: "LGW", place: "倫敦蓋特威克北航廈" },
         carrier: "冰島航空 FI470",
-        pills: [
-          { tone: "info", text: "共掛 EK3384" },
-          { tone: "info", text: "轉機 2 小時 40 分" },
-          { tone: "info", text: "同航廈不用換機場" },
-          { tone: "warn", text: "若需重掛行李時間偏緊" },
-          { tone: "warn", text: "入境英國須備 UK ETA" },
-        ],
+        pills: [],
       },
       {
-        from: "1/4 13:35",
+        from: "1/4 13:40",
         to: "1/5 00:40",
-        route: "LGW 倫敦蓋威克北航廈 → DXB 杜拜 T3",
-        meta: "阿聯酋 EK16 · A380 · 杜拜轉機 3 小時",
+        route: "LGW 倫敦蓋特威克北航廈 → DXB 杜拜 T3",
+        meta: "阿聯酋 EK016 · A380 · 飛行 7 小時 · 杜拜轉機 3 小時",
         warn: null,
-        depart: { when: "1/4 13:35", code: "LGW", place: "倫敦蓋威克北航廈" },
+        depart: { when: "1/4 13:40", code: "LGW", place: "倫敦蓋特威克北航廈" },
         arrive: { when: "1/5 00:40", code: "DXB", place: "杜拜 T3" },
-        carrier: "阿聯酋 EK16",
+        carrier: "阿聯酋 EK016",
         pills: [
           { tone: "info", text: "A380" },
           { tone: "info", text: "杜拜轉機 3 小時" },
@@ -223,4 +217,32 @@ export function daySectionTitle(date: string): string {
  */
 export function sleepsOvernight(date: string): boolean {
   return date >= "2026-12-21" && date <= "2027-01-03";
+}
+
+/** One night at Hekla, shown until someone edits or deletes it. No booking code. */
+export const SEEDED_STAYS = [
+  {
+    id: "stay-hekla-2027-01-02",
+    date: "2027-01-02",
+    title: "ÖÖD 赫克拉地平線（ÖÖD Hekla Horizon - Mirror Houses）",
+    time: null,
+    note: "Rangarthing ytra｜標準小屋（苔蘚主題）1 間＋冰川家庭小屋 1 間",
+    category: "住宿" as const,
+    maps: "ÖÖD Hekla Horizon - Mirror Houses, Iceland",
+  },
+];
+
+export function stayMapsQuery(id: string, title: string): string {
+  return SEEDED_STAYS.find((stay) => stay.id === id)?.maps ?? title;
+}
+
+/** Keep a deleted seed hidden, and leave a saved copy in place of the default. */
+export function mergeSeededStays<T extends { id: string }>(stops: T[], hidden: readonly string[] | undefined): T[] {
+  const hiddenIds = new Set(hidden ?? []);
+  const next = [...stops];
+  for (const stay of SEEDED_STAYS) {
+    if (hiddenIds.has(stay.id) || next.some((stop) => stop.id === stay.id)) continue;
+    next.push(stay as unknown as T);
+  }
+  return next;
 }

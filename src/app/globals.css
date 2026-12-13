@@ -2024,6 +2024,14 @@ textarea {
   font-weight: 800;
 }
 
+.flight-note {
+  margin: 0;
+  color: #4b5b53;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
 .flight-pills {
   display: flex;
   flex-wrap: wrap;
@@ -2125,22 +2133,101 @@ textarea {
   color: #14532d;
 }
 
-.transfer-settle {
-  justify-self: end;
-  min-height: 44px;
-  border: 1px solid rgba(19, 34, 28, 0.14);
-  border-radius: 999px;
-  background: #fffaf0;
+.transfer-list {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transfer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  padding: 4px 2px;
   color: #13221c;
-  padding: 0 14px;
-  font-size: 14px;
+  font: inherit;
   font-weight: 800;
+  text-align: left;
+}
+
+button.transfer-row {
   cursor: pointer;
 }
 
-.transfer-settle:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
+button.transfer-row:hover,
+button.transfer-row:active {
+  background: rgba(19, 34, 28, 0.05);
+}
+
+.transfer-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #13221c;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-arrow {
+  flex: none;
+  color: #8a8174;
+  font-size: 14px;
+}
+
+.transfer-amount {
+  margin-left: auto;
+  flex: none;
+  color: #13221c;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.transfer-go {
+  flex: none;
+  width: 14px;
+  color: rgba(19, 34, 28, 0.35);
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+}
+
+.transfer-confirm-people {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #13221c;
+  font-weight: 800;
+}
+
+.transfer-confirm-people span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.transfer-confirm-amount {
+  margin: 12px 0 0;
+  color: #13221c;
+  font-family: var(--font-serif);
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.transfer-confirm-copy {
+  margin: 4px 0 0;
+  color: #4b5b53;
+  font-weight: 700;
+  text-align: center;
 }
 
 .gear-score {
@@ -2727,9 +2814,20 @@ textarea {
 }
 
 .stay-name {
-  margin: 4px 0 0;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 16px;
   font-weight: 800;
+  line-height: 1.35;
+}
+
+.stay-note {
+  margin: 4px 0 0;
+  color: #d7e2db;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .stay-row {

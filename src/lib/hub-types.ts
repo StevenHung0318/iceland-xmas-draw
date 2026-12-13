@@ -190,4 +190,6 @@ export type TripDoc = {
   notesUnlocked: boolean;
   notes: Note[];
   fxOverride: { eur: number; isk: number } | null;
+  /** Seeded stops the group removed. Absent on older documents. */
+  hiddenSeeds?: string[];
 };

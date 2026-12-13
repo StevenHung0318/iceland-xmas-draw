@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { noteLink } from "./format";
-import { FLIGHT_GROUPS, PLAN_CATEGORIES, TIME_SLOTS } from "./trip-data";
+import { FLIGHT_GROUPS, mergeSeededStays, PLAN_CATEGORIES, SEEDED_STAYS, TIME_SLOTS } from "./trip-data";
 
 test("a note link is pulled out so the row can show an icon", () => {
   assert.deepEqual(noteLink(null), { text: "", href: null });
@@ -26,14 +26,28 @@ test("the Helsinki hop and the flight home list each sector", () => {
     home?.legs.map((leg) => [leg.depart.code, leg.arrive.code, leg.carrier]),
     [
       ["KEF", "LGW", "冰島航空 FI470"],
-      ["LGW", "DXB", "阿聯酋 EK16"],
+      ["LGW", "DXB", "阿聯酋 EK016"],
       ["DXB", "TPE", "阿聯酋 EK366"],
     ],
   );
+  assert.equal(home?.legs[1]?.depart.when, "1/4 13:40");
+  assert.equal(home?.legs[1]?.arrive.when, "1/5 00:40");
   assert.equal(home?.legs.every((leg) => !leg.via), true);
-  assert.equal(home?.legs[0]?.pills.some((pill) => pill.text === "共掛 EK3384"), true);
-  assert.equal(home?.legs[0]?.pills.some((pill) => pill.text === "入境英國須備 UK ETA"), true);
+  assert.match(home?.legs[0]?.warn ?? "", /2 小時 45 分/);
+  assert.match(home?.legs[0]?.warn ?? "", /EK016/);
+  assert.match(home?.legs[0]?.warn ?? "", /UK ETA/);
   assert.equal(FLIGHT_GROUPS[0]?.legs.every((leg) => !leg.via), true);
+});
+
+test("the Hekla stay is prefilled until it is removed", () => {
+  const stay = SEEDED_STAYS[0];
+  assert.equal(stay?.date, "2027-01-02");
+  assert.equal(stay?.category, "住宿");
+  assert.ok(stay);
+  assert.equal(mergeSeededStays<{ id: string; title?: string }>([], undefined).some((stop) => stop.id === stay.id), true);
+  assert.equal(mergeSeededStays<{ id: string }>([], [stay.id]).some((stop) => stop.id === stay.id), false);
+  const saved = { id: stay.id, title: "改過的小屋" };
+  assert.equal(mergeSeededStays([saved], undefined)[0]?.title, "改過的小屋");
 });
 
 test("itinerary times are half-hour slots and lodging is not a plan category", () => {

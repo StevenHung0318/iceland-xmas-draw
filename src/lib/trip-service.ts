@@ -25,7 +25,7 @@ import { isPreviewMode } from "./keys";
 import { renameMe } from "./service";
 import { getStore } from "./store";
 import { canSettleTransfer, isCurrency } from "./settlement";
-import { isExpenseCategory, parseStopCategory, TRIP_DATE_SET } from "./trip-data";
+import { isExpenseCategory, parseStopCategory, SEEDED_STAYS, TRIP_DATE_SET } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { Participant, RoomDoc } from "./types";
 import { optionalText, requireText, sameName } from "./validate";
@@ -77,6 +77,7 @@ function normalize(doc: TripDoc): TripDoc {
   loose.avatars ??= {};
   loose.notes ??= [];
   loose.notesUnlocked = Boolean(loose.notesUnlocked);
+  loose.hiddenSeeds = Array.isArray(loose.hiddenSeeds) ? loose.hiddenSeeds.filter((id) => typeof id === "string") : [];
   if (loose.fxOverride === undefined) loose.fxOverride = null;
   return loose;
 }
@@ -273,7 +274,7 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
     trip.stops.push({
       id: randomUUID(),
       date: requireTripDate(body.date),
-      title: requireText(body.title, 1, 40, "請填名稱"),
+      title: requireText(body.title, 1, 60, "請填名稱"),
       time: requireClock(body.time, body.category !== "住宿"),
       note: optionalText(body.note, 80, "備註請在 80 字以內"),
       category: requireStopCategory(body.category),
@@ -286,9 +287,14 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
 export async function patchStop(body: Record<string, unknown>): Promise<HubState> {
   const { room, person } = await context();
   const doc = await mutateTrip((trip) => {
-    const stop = trip.stops.find((item) => item.id === body.id);
+    let stop = trip.stops.find((item) => item.id === body.id);
+    const seed = SEEDED_STAYS.find((item) => item.id === body.id);
+    if (!stop && seed && !(trip.hiddenSeeds ?? []).includes(seed.id)) {
+      stop = { id: seed.id, date: seed.date, title: seed.title, time: seed.time, note: seed.note, category: seed.category };
+      trip.stops.push(stop);
+    }
     if (!stop) throw new AppError("找不到這個行程", 404);
-    stop.title = requireText(body.title, 1, 40, "請填名稱");
+    stop.title = requireText(body.title, 1, 60, "請填名稱");
     stop.time = requireClock(body.time, body.category !== "住宿");
     stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     stop.category = requireStopCategory(body.category);
@@ -300,8 +306,14 @@ export async function patchStop(body: Record<string, unknown>): Promise<HubState
 export async function deleteStop(body: Record<string, unknown>): Promise<HubState> {
   const { room, person } = await context();
   const doc = await mutateTrip((trip) => {
+    const id = typeof body.id === "string" ? body.id : "";
+    const seeded = SEEDED_STAYS.some((stay) => stay.id === id);
     const before = trip.stops.length;
-    trip.stops = trip.stops.filter((item) => item.id !== body.id);
+    trip.stops = trip.stops.filter((item) => item.id !== id);
+    if (seeded) {
+      trip.hiddenSeeds = [...new Set([...(trip.hiddenSeeds ?? []), id])];
+      return trip;
+    }
     if (trip.stops.length === before) throw new AppError("找不到這個行程", 404);
     return trip;
   });

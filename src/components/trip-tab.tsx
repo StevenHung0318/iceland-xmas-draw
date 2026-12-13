@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/client";
 import { formatCelsius, noteLink } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
 import { auroraDetail, type DayLive } from "@/lib/live";
-import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, TIME_SLOTS, uniqueTripDates, type FlightLeg } from "@/lib/trip-data";
+import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, stayMapsQuery, TIME_SLOTS, uniqueTripDates, type FlightLeg } from "@/lib/trip-data";
 import { flightCountdown, flightDeck, flightDetailsOpen, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
 import { ProfileButton } from "./profile-button";
@@ -341,6 +341,7 @@ function FlightLegCard({ leg }: { leg: FlightLeg }) {
         </div>
       </div>
       {leg.carrier ? <p className="flight-line">{leg.carrier}</p> : null}
+      {leg.warn ? <p className="flight-note">{leg.warn}</p> : null}
       {leg.pills.length > 0 ? (
         <div className="flight-pills">
           {leg.pills.map((pill) => (
@@ -640,9 +641,13 @@ function StayBlock({
         const linked = noteLink(stop.note);
         return (
           <div key={stop.id} className="stay-row mt-2">
-            <p className="stay-name">{stop.title}{linked.text ? ` · ${linked.text}` : ""}</p>
+            <div className="min-w-0 flex-1">
+              <p className="stay-name">{stop.title}</p>
+              {linked.text ? <p className="stay-note">{linked.text}</p> : null}
+            </div>
             <div className="stop-actions">
               {linked.href ? <a className="icon-btn is-gold" href={linked.href} target="_blank" rel="noopener noreferrer" aria-label="開啟連結"><LinkIcon /></a> : null}
+              <a className="icon-btn is-gold" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stayMapsQuery(stop.id, stop.title))}`} target="_blank" rel="noopener noreferrer" aria-label="地圖"><PinIcon /></a>
               <button type="button" className="chip-btn is-gold" onClick={() => begin(stop)}>修改</button>
               <button type="button" className="icon-btn is-gold" aria-label="刪除住宿" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}><TrashIcon /></button>
             </div>
@@ -652,7 +657,7 @@ function StayBlock({
       {open ? (
         <form className="mt-3" onSubmit={(event) => void save(event)}>
           <label className="label is-light" htmlFor={`stay-${date}`}>住宿名稱</label>
-          <input id={`stay-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
+          <input id={`stay-${date}`} className="field" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} required />
           <label className="label is-light mt-2" htmlFor={`stay-note-${date}`}>地址、備註或連結</label>
           <input id={`stay-note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
           {error ? <p className="mt-2 text-sm font-bold text-[#ffd0c8]">{error}</p> : null}

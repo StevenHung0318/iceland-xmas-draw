@@ -123,9 +123,44 @@ function ExpenseList({ hub, onEdit }: { hub: HubState; onEdit: (expense: PublicE
   );
 }
 
+function TransferFaces({ hub, from, to, cents }: { hub: HubState; from: string; to: string; cents: number }) {
+  return (
+    <>
+      <Avatar person={findPerson(hub, from)} size={28} />
+      <span className="transfer-name">{from}</span>
+      <span className="transfer-arrow" aria-hidden="true">→</span>
+      <Avatar person={findPerson(hub, to)} size={28} />
+      <span className="transfer-name">{to}</span>
+      <span className="transfer-amount">{formatTwd(cents)}</span>
+    </>
+  );
+}
+
 function Summary({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
+  const [confirming, setConfirming] = useState<HubState["expenses"]["transfers"][number] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  function settle() {
+    if (!confirming) return;
+    setError(null);
+    setPending(true);
+    void saveHub("/api/hub/expenses", {
+      op: "settle",
+      from: confirming.from,
+      to: confirming.to,
+      cents: confirming.cents,
+    })
+      .then((next) => {
+        onHub(next);
+        setConfirming(null);
+      })
+      .catch((caught: unknown) => {
+        setError(caught instanceof ApiError ? caught.message : "請再試一次");
+      })
+      .finally(() => setPending(false));
+  }
+
   return (
     <div className="mt-3 grid gap-3">
       <section className="hub-card p-4">
@@ -133,50 +168,45 @@ function Summary({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => voi
         {hub.expenses.transfers.length === 0 ? (
           <p className="mt-3 text-sm font-bold text-[#14532d]">目前不用轉帳</p>
         ) : (
-          <ul className="mt-3 grid gap-3">
+          <ul className="transfer-list">
             {hub.expenses.transfers.map((transfer, index) => {
               const key = `${transfer.from}-${transfer.to}-${transfer.cents}-${index}`;
+              const faces = <TransferFaces hub={hub} from={transfer.from} to={transfer.to} cents={transfer.cents} />;
               return (
-                <li key={key} className="grid gap-2">
-                  <div className="flex items-center gap-2 font-bold text-[#13221c]">
-                    <Avatar person={findPerson(hub, transfer.from)} size={36} />
-                    <span className="text-sm">{transfer.from}</span>
-                    <span aria-hidden="true">→</span>
-                    <Avatar person={findPerson(hub, transfer.to)} size={36} />
-                    <span className="min-w-0 text-sm">{transfer.to}</span>
-                    <span className="ml-auto shrink-0 text-sm">{formatTwd(transfer.cents)}</span>
-                  </div>
+                <li key={key}>
                   {transfer.mine ? (
-                    <button
-                      type="button"
-                      className="transfer-settle"
-                      disabled={pending === key}
-                      onClick={() => {
-                        setError(null);
-                        setPending(key);
-                        void saveHub("/api/hub/expenses", {
-                          op: "settle",
-                          from: transfer.from,
-                          to: transfer.to,
-                          cents: transfer.cents,
-                        }, "POST")
-                          .then(onHub)
-                          .catch((caught: unknown) => {
-                            setError(caught instanceof ApiError ? caught.message : "請再試一次");
-                          })
-                          .finally(() => setPending(null));
-                      }}
-                    >
-                      標記已結清
+                    <button type="button" className="transfer-row" onClick={() => { setError(null); setConfirming(transfer); }}>
+                      {faces}
+                      <span className="transfer-go" aria-hidden="true">›</span>
                     </button>
-                  ) : null}
+                  ) : (
+                    <div className="transfer-row">
+                      {faces}
+                      <span className="transfer-go" aria-hidden="true" />
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
-        {error ? <p className="mt-2 text-sm font-bold text-[#9a3412]">{error}</p> : null}
       </section>
+      {confirming ? (
+        <Modal title="結清這筆" onClose={() => { if (!pending) setConfirming(null); }} testId="settle-confirm">
+          <div className="transfer-confirm">
+            <div className="transfer-confirm-people">
+              <span><Avatar person={findPerson(hub, confirming.from)} size={40} />{confirming.from}</span>
+              <span aria-hidden="true">→</span>
+              <span><Avatar person={findPerson(hub, confirming.to)} size={40} />{confirming.to}</span>
+            </div>
+            <p className="transfer-confirm-amount">{formatTwd(confirming.cents)}</p>
+            <p className="transfer-confirm-copy">確認這筆轉帳已結清？</p>
+          </div>
+          {error ? <p className="mt-2 text-sm font-bold text-[#9a3412]">{error}</p> : null}
+          <button className="btn btn-ink btn-block mt-4" type="button" disabled={pending} onClick={settle}>標記已結清</button>
+          <button className="btn btn-line btn-block mt-2" type="button" disabled={pending} onClick={() => setConfirming(null)}>取消</button>
+        </Modal>
+      ) : null}
       <section className="hub-card p-4">
         <h2 className="m-0 font-serif text-lg text-[#13221c]">這趟花了</h2>
         <p className="mt-2 font-serif text-2xl font-bold text-[#13221c]">{formatTwd(hub.expenses.totalCents)}</p>

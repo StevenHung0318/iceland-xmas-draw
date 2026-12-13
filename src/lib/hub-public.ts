@@ -5,7 +5,7 @@ import type { HubState, PublicGearItem, PublicPerson, Recap, TripDoc } from "./h
 import { toPublicNotes } from "./privacy";
 import { toPublicRoom } from "./public-room";
 import { applySettlements, canSettleTransfer, expenseShares, minCashFlow, netBalances, toTwdCents, type RateTable } from "./settlement";
-import { EXPENSE_CATEGORIES, parseStopCategory } from "./trip-data";
+import { EXPENSE_CATEGORIES, mergeSeededStays, parseStopCategory } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { RoomDoc } from "./types";
 
@@ -108,7 +108,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
     finale,
     me: { ...personOf(viewerId), isHost: room.hostId !== "" && room.hostId === viewerId },
     people,
-    stops: [...doc.stops]
+    stops: mergeSeededStays([...doc.stops], doc.hiddenSeeds)
       .map((stop) => ({ ...stop, category: parseStopCategory(stop.category) ?? "景點" }))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99:99").localeCompare(b.time ?? "99:99")),
     gear,
