@@ -599,7 +599,7 @@ textarea {
   z-index: 45;
   border-top: 1px solid rgba(231, 200, 126, 0.25);
   background: rgba(15, 46, 36, 0.94);
-  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
   backdrop-filter: blur(10px);
 }
 
@@ -673,23 +673,23 @@ textarea {
   width: 100%;
   max-width: 440px;
   margin: 0 auto;
-  padding: 16px 20px calc(96px + env(safe-area-inset-bottom));
+  padding: 16px 20px calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
 .hub-tabbed {
-  padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px));
 }
 
 .hub-tabbed.pad-sticky {
-  padding-bottom: calc(176px + env(safe-area-inset-bottom));
+  padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px));
 }
 
 .has-tabs .sticky-bar {
-  bottom: calc(64px + env(safe-area-inset-bottom));
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
 }
 
 .has-tabs .toast {
-  bottom: calc(132px + env(safe-area-inset-bottom));
+  bottom: calc(132px + env(safe-area-inset-bottom, 0px));
 }
 
 .eyebrow {
@@ -717,7 +717,7 @@ textarea {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid rgba(231, 200, 126, 0.4);
   background: #0f241c;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tabbar button {
@@ -1465,7 +1465,7 @@ textarea {
   border-radius: 24px 24px 0 0;
   background: linear-gradient(180deg, #fffdf8 0%, #f8f0e2 100%);
   color: #13221c;
-  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
 }
 
 .modal-head {
@@ -3026,5 +3026,47 @@ button.transfer-row:active {
   .btn,
   .key {
     transition: none;
+  }
+}
+
+/* Home-screen PWA only. A browser tab keeps env() at 0 here so the layout does not grow a notch gap. */
+@media (display-mode: standalone) {
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .preview-bar {
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+  }
+
+  .avatar-fab {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+
+  .toast {
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .has-tabs .toast {
+    bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .lightbox {
+    padding-top: calc(24px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .modal-card {
+    max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 12px), 820px);
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .currency-list {
+    max-height: min(240px, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 140px));
+    overflow: auto;
+  }
+
+  .tabbar {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
