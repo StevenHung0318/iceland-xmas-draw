@@ -1,0 +1,534 @@
+import { randomUUID } from "node:crypto";
+
+import { isAvatarData, isMemoryPhoto } from "./avatar";
+import { collectMemoryPhotos } from "./photos";
+import { readEventPid } from "./event-session";
+import { ensureEvent } from "./event";
+import { AppError } from "./errors";
+import { getLiveFx } from "./fx";
+import {
+  canDeleteGear,
+  isGearCategory,
+  isPackCategory,
+  normalizeGearCategory,
+  seedGear,
+  seedPacking,
+  setMyClaim,
+  setMyPacked,
+  type PackItem,
+} from "./gear";
+import { toPublicHub, toRecap, type FxQuote } from "./hub-public";
+import type { Draw, Expense, HubState, Memory, Note, Recap, Stop, TripDoc } from "./hub-types";
+import { isPreviewMode } from "./keys";
+import { renameMe } from "./service";
+import { getStore } from "./store";
+import { isCurrency } from "./settlement";
+import { isExpenseCategory, isStopCategory, TRIP_DATE_SET } from "./trip-data";
+import { surpriseOpen } from "./trip-phase";
+import type { Participant, RoomDoc } from "./types";
+import { optionalText, requireText, sameName } from "./validate";
+
+const TRIP_KEY = "santa:trip";
+
+function blankTrip(): TripDoc {
+  return {
+    version: 1,
+    stops: [],
+    gear: seedGear(),
+    packing: {},
+    expenses: [],
+    settlements: [],
+    memories: [],
+    draws: [],
+    avatars: {},
+    notesUnlocked: false,
+    notes: [],
+    fxOverride: null,
+  };
+}
+
+function normalize(doc: TripDoc): TripDoc {
+  const loose = doc as TripDoc & { quotes?: unknown; oscarVotes?: unknown; oscarRevealed?: unknown };
+  loose.gear = (loose.gear ?? []).map((item) => ({
+    ...item,
+    category: normalizeGearCategory(String(item.category), item.id),
+    claims: item.claims ?? [],
+  }));
+  loose.stops = (loose.stops ?? []).map((stop) => ({
+    ...stop,
+    category: isStopCategory(String(stop.category ?? "")) ? stop.category : "景點",
+  }));
+  loose.packing ??= {};
+  loose.expenses = (loose.expenses ?? []).map((expense) => ({
+    ...expense,
+    mode: expense.mode === "custom" ? "custom" : "equal",
+    custom: expense.custom ?? null,
+    splitIds: expense.splitIds ?? [],
+  }));
+  loose.settlements ??= [];
+  loose.memories = (loose.memories ?? []).map((memory) => {
+    const legacy = memory as typeof memory & { photoDataUrl?: unknown };
+    return { ...memory, photos: collectMemoryPhotos(legacy) };
+  });
+  loose.draws ??= [];
+  loose.avatars ??= {};
+  loose.notes ??= [];
+  loose.notesUnlocked = Boolean(loose.notesUnlocked);
+  if (loose.fxOverride === undefined) loose.fxOverride = null;
+  return loose;
+}
+
+export function mutateTripDocument(fn: (doc: TripDoc) => TripDoc): Promise<TripDoc> {
+  return mutateTrip(fn);
+}
+
+async function mutateTrip(fn: (doc: TripDoc) => TripDoc): Promise<TripDoc> {
+  const store = getStore();
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const current = await store.getBlob<TripDoc>(TRIP_KEY);
+    if (!current) {
+      const created = fn(blankTrip());
+      created.version = 1;
+      try {
+        await store.insertBlob(TRIP_KEY, created);
+        return created;
+      } catch (error) {
+        if (error instanceof AppError && error.status === 409) continue;
+        throw error;
+      }
+    }
+    const next = fn(normalize(structuredClone(current)));
+    next.version = current.version + 1;
+    if (await store.replaceBlob(TRIP_KEY, next, current.version)) return next;
+  }
+  throw new AppError("剛剛有人同時操作，請再試一次", 409);
+}
+
+async function readTrip(): Promise<TripDoc> {
+  const stored = await getStore().getBlob<TripDoc>(TRIP_KEY);
+  return stored ? normalize(stored) : blankTrip();
+}
+
+async function context(): Promise<{ room: RoomDoc; person: Participant }> {
+  const pid = await readEventPid();
+  const room = await ensureEvent();
+  const person = pid ? room.participants.find((entry) => entry.id === pid) : undefined;
+  if (!person) throw new AppError("請先登入", 401);
+  return { room, person };
+}
+
+async function resolveFx(doc: TripDoc): Promise<FxQuote> {
+  if (doc.fxOverride) return { eur: doc.fxOverride.eur, isk: doc.fxOverride.isk, source: "manual" };
+  return getLiveFx();
+}
+
+async function publish(doc: TripDoc, room: RoomDoc, viewerId: string): Promise<HubState> {
+  return toPublicHub(normalize(doc), room, viewerId, await resolveFx(doc), Date.now(), isPreviewMode());
+}
+
+function requireInt(input: unknown, min: number, max: number, message: string): number {
+  const value = typeof input === "number" ? input : typeof input === "string" ? Number(input) : Number.NaN;
+  if (!Number.isInteger(value) || value < min || value > max) throw new AppError(message, 400);
+  return value;
+}
+
+function shareAmount(input: unknown): number {
+  if (input == null || input === "") return 0;
+  const value = typeof input === "number" ? input : typeof input === "string" ? Number(input) : Number.NaN;
+  if (!Number.isFinite(value) || value < 0 || value > 10_000_000) throw new AppError("請填金額", 400);
+  const cents = Math.round(value * 100);
+  if (Math.abs(cents / 100 - value) > 0.001) throw new AppError("金額最多兩位小數", 400);
+  return cents / 100;
+}
+
+function requireAmount(input: unknown): number {
+  const value = typeof input === "number" ? input : typeof input === "string" ? Number(input) : Number.NaN;
+  if (!Number.isFinite(value) || value <= 0 || value > 10_000_000) throw new AppError("請填金額", 400);
+  const cents = Math.round(value * 100);
+  if (Math.abs(cents / 100 - value) > 0.001) throw new AppError("金額最多兩位小數", 400);
+  return cents / 100;
+}
+
+function requireRate(input: unknown, min: number, max: number): number {
+  const value = typeof input === "number" ? input : typeof input === "string" ? Number(input) : Number.NaN;
+  if (!Number.isFinite(value) || value < min || value > max) throw new AppError("匯率不太合理", 400);
+  return Math.round(value * 1000) / 1000;
+}
+
+function requireClock(input: unknown): string | null {
+  if (input == null || input === "") return null;
+  if (typeof input !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input)) throw new AppError("時間請用 09:30", 400);
+  return input;
+}
+
+function requireTripDate(input: unknown): string {
+  if (typeof input !== "string" || !TRIP_DATE_SET.has(input)) throw new AppError("日期不在行程裡", 400);
+  return input;
+}
+
+function requireStopCategory(input: unknown): Stop["category"] {
+  if (typeof input !== "string" || !isStopCategory(input)) throw new AppError("請選分類", 400);
+  return input;
+}
+
+function idByName(room: RoomDoc, input: unknown): string {
+  if (typeof input !== "string") throw new AppError("找不到這位團員", 400);
+  const found = room.participants.find((person) => sameName(person.nickname, input));
+  if (!found) throw new AppError("找不到這位團員", 400);
+  return found.id;
+}
+
+function idsByNames(room: RoomDoc, input: unknown, empty = "請選擇分攤的人"): string[] {
+  if (!Array.isArray(input) || input.length === 0) throw new AppError(empty, 400);
+  const ids = input.map((name) => idByName(room, name));
+  if (new Set(ids).size !== ids.length) throw new AppError("請選擇分攤的人", 400);
+  const order = new Map(room.participants.map((person, index) => [person.id, index]));
+  return ids.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+}
+
+function packingOf(doc: TripDoc, participantId: string): PackItem[] {
+  if (!doc.packing[participantId]) doc.packing[participantId] = seedPacking();
+  return doc.packing[participantId];
+}
+
+function expenseFrom(room: RoomDoc, body: Record<string, unknown>, createdAt: string, id: string): Expense {
+  if (typeof body.currency !== "string" || !isCurrency(body.currency)) throw new AppError("請選幣別", 400);
+  const category = typeof body.category === "string" && isExpenseCategory(body.category) ? body.category : "其他";
+  const amount = requireAmount(body.amount);
+  const mode = body.mode === "custom" ? "custom" : "equal";
+  const payerId = idByName(room, body.payer);
+  if (mode === "custom") {
+    if (!Array.isArray(body.custom) || body.custom.length === 0) throw new AppError("請填每人金額", 400);
+    const custom = body.custom.map((share) => {
+      if (!share || typeof share !== "object") throw new AppError("請填每人金額", 400);
+      const row = share as { nickname?: unknown; amount?: unknown };
+      return { participantId: idByName(room, row.nickname), amount: shareAmount(row.amount) };
+    });
+    const sum = Math.round(custom.reduce((total, share) => total + share.amount, 0) * 100);
+    if (Math.abs(sum - Math.round(amount * 100)) > 1) throw new AppError("每人金額要加總等於這一筆", 400);
+    return {
+      id,
+      title: requireText(body.title, 1, 24, "請填項目"),
+      amount,
+      currency: body.currency,
+      category,
+      payerId,
+      mode,
+      splitIds: custom.map((share) => share.participantId),
+      custom,
+      createdAt,
+    };
+  }
+  return {
+    id,
+    title: requireText(body.title, 1, 24, "請填項目"),
+    amount,
+    currency: body.currency,
+    category,
+    payerId,
+    mode,
+    splitIds: idsByNames(room, body.split),
+    custom: null,
+    createdAt,
+  };
+}
+
+function requirePhotos(input: unknown): string[] {
+  if (input == null) return [];
+  if (!Array.isArray(input) || input.length > 6) throw new AppError("最多 6 張照片", 400);
+  return input.map((item) => {
+    if (typeof item !== "string" || !isMemoryPhoto(item)) throw new AppError("照片無法使用", 400);
+    return item;
+  });
+}
+
+export async function resetTripForTests(): Promise<void> {
+  if (process.env.ALLOW_EVENT_RESET !== "1") throw new AppError("找不到", 404);
+  await mutateTrip(() => blankTrip());
+}
+
+export async function getHub(): Promise<HubState> {
+  const { room, person } = await context();
+  return publish(await readTrip(), room, person.id);
+}
+
+export async function getRecap(): Promise<Recap> {
+  const { room, person } = await context();
+  const doc = await readTrip();
+  return toRecap(doc, room, person.id, await resolveFx(doc));
+}
+
+export async function postStop(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    if (trip.stops.length >= 200) throw new AppError("行程太長了", 400);
+    trip.stops.push({
+      id: randomUUID(),
+      date: requireTripDate(body.date),
+      title: requireText(body.title, 1, 40, "請填景點或住宿"),
+      time: requireClock(body.time),
+      note: optionalText(body.note, 80, "備註請在 80 字以內"),
+      category: requireStopCategory(body.category),
+    });
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function patchStop(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const stop = trip.stops.find((item) => item.id === body.id);
+    if (!stop) throw new AppError("找不到這個行程", 404);
+    stop.title = requireText(body.title, 1, 40, "請填景點或住宿");
+    stop.time = requireClock(body.time);
+    stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
+    stop.category = requireStopCategory(body.category);
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function deleteStop(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const before = trip.stops.length;
+    trip.stops = trip.stops.filter((item) => item.id !== body.id);
+    if (trip.stops.length === before) throw new AppError("找不到這個行程", 404);
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function postGear(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    if (body.op === "claim") {
+      const item = trip.gear.find((entry) => entry.id === body.id);
+      if (!item) throw new AppError("找不到這個項目", 404);
+      trip.gear[trip.gear.indexOf(item)] = setMyClaim(item, person.id, requireInt(body.qty, 0, 99, "數量不正確"));
+      return trip;
+    }
+    if (body.op === "packed") {
+      const item = trip.gear.find((entry) => entry.id === body.id);
+      if (!item) throw new AppError("找不到這個項目", 404);
+      if (typeof body.packed !== "boolean") throw new AppError("請再試一次", 400);
+      const next = setMyPacked(item, person.id, body.packed);
+      if (!next) throw new AppError("請先認領", 400);
+      trip.gear[trip.gear.indexOf(item)] = next;
+      return trip;
+    }
+    if (body.op === "add") {
+      if (trip.gear.length >= 80) throw new AppError("清單太長了", 400);
+      if (typeof body.category !== "string" || !isGearCategory(body.category)) throw new AppError("請選分類", 400);
+      trip.gear.push({
+        id: randomUUID(),
+        name: requireText(body.name, 1, 24, "請填物品名稱"),
+        category: body.category,
+        targetQty: requireInt(body.targetQty, 1, 99, "請填目標數量"),
+        unit: optionalText(body.unit, 8, "單位太長"),
+        note: optionalText(body.note, 40, "備註太長"),
+        proposedBy: person.id,
+        claims: [],
+      });
+      return trip;
+    }
+    throw new AppError("無法操作", 400);
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function deleteGear(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const item = trip.gear.find((entry) => entry.id === body.id);
+    if (!item) throw new AppError("找不到這個項目", 404);
+    if (!canDeleteGear(item, person.id)) throw new AppError("這個項目不能刪", 403);
+    trip.gear = trip.gear.filter((entry) => entry.id !== item.id);
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function postPacking(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const list = packingOf(trip, person.id);
+    if (body.op === "toggle") {
+      const item = list.find((entry) => entry.id === body.id);
+      if (!item) throw new AppError("找不到這個項目", 404);
+      if (typeof body.checked !== "boolean") throw new AppError("請再試一次", 400);
+      item.checked = body.checked;
+      return trip;
+    }
+    if (body.op === "add") {
+      if (list.length >= 80) throw new AppError("清單太長了", 400);
+      if (typeof body.category !== "string" || !isPackCategory(body.category)) throw new AppError("請選分類", 400);
+      list.push({ id: randomUUID(), title: requireText(body.title, 1, 24, "請填物品"), category: body.category, checked: false, custom: true });
+      return trip;
+    }
+    throw new AppError("無法操作", 400);
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function deletePacking(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const list = packingOf(trip, person.id);
+    const before = list.length;
+    trip.packing[person.id] = list.filter((item) => item.id !== body.id);
+    if (trip.packing[person.id].length === before) throw new AppError("找不到這個項目", 404);
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function postExpense(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    if (body.op === "settle") {
+      const fromId = idByName(room, body.from);
+      const toId = idByName(room, body.to);
+      const cents = requireInt(body.cents, 1, 100_000_000, "金額不正確");
+      if (fromId === toId) throw new AppError("不能結給自己", 400);
+      trip.settlements.push({ id: randomUUID(), fromId, toId, cents, createdAt: new Date().toISOString() });
+      return trip;
+    }
+    if (trip.expenses.length >= 400) throw new AppError("帳太長了", 400);
+    trip.expenses.push(expenseFrom(room, body, new Date().toISOString(), randomUUID()));
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function patchExpense(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const current = trip.expenses.find((item) => item.id === body.id);
+    if (!current) throw new AppError("找不到這筆帳", 404);
+    const next = expenseFrom(room, body, current.createdAt, current.id);
+    trip.expenses[trip.expenses.indexOf(current)] = next;
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function deleteExpense(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const before = trip.expenses.length;
+    trip.expenses = trip.expenses.filter((item) => item.id !== body.id);
+    if (trip.expenses.length === before) throw new AppError("找不到這筆帳", 404);
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function putFx(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    if (body.clear === true) {
+      trip.fxOverride = null;
+      return trip;
+    }
+    trip.fxOverride = { eur: requireRate(body.eur, 10, 80), isk: requireRate(body.isk, 0.01, 2) };
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function postMemory(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    if (trip.memories.length >= 40) throw new AppError("回憶太多了", 400);
+    const memberIds = idsByNames(room, body.members, "請選參加的人");
+    const memory: Memory = {
+      id: randomUUID(),
+      authorId: person.id,
+      memberIds,
+      text: requireText(body.text, 1, 120, "請寫下這段回憶"),
+      place: optionalText(body.place, 24, "地點太長"),
+      photos: requirePhotos(body.photos),
+      createdAt: new Date().toISOString(),
+    };
+    trip.memories.push(memory);
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function deleteMemory(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    const memory = trip.memories.find((item) => item.id === body.id);
+    if (!memory) throw new AppError("找不到這則", 404);
+    if (memory.authorId !== person.id) throw new AppError("只能刪自己記的", 403);
+    trip.memories = trip.memories.filter((item) => item.id !== memory.id);
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function postNote(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    if (body.op === "unlock") {
+      if (body.confirm !== true || body.acknowledge !== true) throw new AppError("需要兩段確認才能解鎖", 400);
+      if (room.hostId !== person.id) throw new AppError("只有主辦人可以解鎖", 403);
+      trip.notesUnlocked = true;
+      return trip;
+    }
+    if (surpriseOpen(trip.notesUnlocked, Date.now())) throw new AppError("已經解鎖", 403);
+    if (typeof body.body !== "string") throw new AppError("請寫下內容", 400);
+    const text = body.body.trim().replace(/\s+/g, " ");
+    if (text.length > 200) throw new AppError("請寫在 200 字以內", 400);
+    const toId = body.scope === "group" ? null : idByName(room, body.to);
+    if (toId === person.id) throw new AppError("不用寫給自己", 400);
+    trip.notes = trip.notes.filter((note) => note.fromId !== person.id || note.toId !== toId);
+    if (text) {
+      const note: Note = { id: randomUUID(), fromId: person.id, toId, body: text, updatedAt: new Date().toISOString() };
+      trip.notes.push(note);
+    }
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}
+
+export async function postWheel(body: Record<string, unknown>): Promise<{ hub: HubState; winner: string }> {
+  const { room, person } = await context();
+  let winner = "";
+  const doc = await mutateTrip((trip) => {
+    const topic = requireText(body.topic, 1, 24, "請寫這次要抽什麼");
+    const memberIds = idsByNames(room, body.members, "請選參加的人");
+    if (memberIds.length < 2) throw new AppError("至少兩個人才抽得起來", 400);
+    if (trip.draws.length >= 80) trip.draws.shift();
+    const winnerId = memberIds[Math.floor(Math.random() * memberIds.length)] ?? memberIds[0];
+    const draw: Draw = { id: randomUUID(), topic, memberIds, winnerId, createdAt: new Date().toISOString() };
+    trip.draws.push(draw);
+    winner = room.participants.find((entry) => entry.id === winnerId)?.nickname ?? "";
+    return trip;
+  });
+  return { hub: await publish(doc, room, person.id), winner };
+}
+
+export async function postProfile(body: Record<string, unknown>): Promise<HubState> {
+  if (typeof body.nickname === "string") await renameMe(body.nickname);
+  if (typeof body.image === "string") return postAvatar({ image: body.image });
+  const { room, person } = await context();
+  return publish(await readTrip(), room, person.id);
+}
+
+export async function postAvatar(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  const doc = await mutateTrip((trip) => {
+    if (body.image == null || body.image === "") {
+      delete trip.avatars[person.id];
+      return trip;
+    }
+    if (typeof body.image !== "string" || !isAvatarData(body.image)) throw new AppError("大頭貼無法使用", 400);
+    trip.avatars[person.id] = body.image;
+    return trip;
+  });
+  return publish(doc, room, person.id);
+}

@@ -1,0 +1,310 @@
+"use client";
+
+import { useState } from "react";
+
+import { Avatar } from "@/components/avatar";
+import { ApiError } from "@/lib/client";
+import type { HubState, PublicExpense, PublicPerson } from "@/lib/hub-types";
+import { CURRENCIES, formatBalance, formatTwd, type Currency } from "@/lib/settlement";
+
+import { Modal } from "./modal";
+import { ProfileButton } from "./profile-button";
+import { saveHub, useHub } from "./use-hub";
+
+type Segment = "list" | "settle" | "stats";
+
+export function SplitTab() {
+  const { hub, setHub, error } = useHub();
+  const [segment, setSegment] = useState<Segment>("list");
+  const [editing, setEditing] = useState<PublicExpense | null>(null);
+  const [creating, setCreating] = useState(false);
+  return (
+    <main className="hub-main" data-testid="hub-split">
+      <header className="page-head">
+        <div>
+          <h1 className="font-serif text-[1.7rem] leading-tight">分帳</h1>
+        </div>
+        <ProfileButton />
+      </header>
+      {error ? <p className="mt-3 text-sm text-[#ffd0c8]" role="alert">{error}</p> : null}
+      {!hub ? <p className="mt-6 text-sm text-[#e7c87e]">載入中</p> : (
+        <>
+          <Hero hub={hub} onHub={setHub} />
+          <div className="seg mt-4" role="tablist" aria-label="分帳">
+            {([["list", "明細"], ["settle", "結清"], ["stats", "統計"]] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={segment === id} className={segment === id ? "is-on" : undefined} onClick={() => setSegment(id)}>{label}</button>
+            ))}
+          </div>
+          {segment === "list" ? <ExpenseList hub={hub} onEdit={setEditing} onHub={setHub} /> : null}
+          {segment === "settle" ? <Settle hub={hub} onHub={setHub} /> : null}
+          {segment === "stats" ? <Stats hub={hub} /> : null}
+          <button type="button" className="btn btn-gold btn-block mt-4" onClick={() => setCreating(true)}>＋ 記一筆</button>
+          {creating || editing ? (
+            <ExpenseSheet
+              hub={hub}
+              expense={editing}
+              onClose={() => { setCreating(false); setEditing(null); }}
+              onHub={(next) => { setHub(next); setCreating(false); setEditing(null); }}
+            />
+          ) : null}
+        </>
+      )}
+    </main>
+  );
+}
+
+function findPerson(hub: HubState, name: string): PublicPerson | null {
+  return hub.people.find((person) => person.nickname === name) ?? null;
+}
+
+function Hero({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
+  const cents = hub.expenses.meCents;
+  const tone = cents > 0 ? "is-plus" : cents < 0 ? "is-minus" : "is-even";
+  const label = cents > 0 ? `你目前應收 ${formatBalance(cents)}` : cents < 0 ? `你目前應付 ${formatBalance(cents)}` : "已結清 ✓";
+  return (
+    <section className={`hero-card mt-4 ${tone}`}>
+      <p className="m-0 text-sm font-bold">團隊總支出 {formatTwd(hub.expenses.totalCents)}</p>
+      <p className="mt-1 font-serif text-2xl font-bold">{label}</p>
+      <RateChip hub={hub} onHub={onHub} />
+    </section>
+  );
+}
+
+function RateChip({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
+  const [open, setOpen] = useState(false);
+  const [eur, setEur] = useState(String(hub.expenses.rates.eur));
+  const [isk, setIsk] = useState(String(hub.expenses.rates.isk));
+  const rates = hub.expenses.rates;
+  return (
+    <>
+      <button type="button" className="rate-chip mt-3" onClick={() => setOpen(true)}>
+        1 EUR ≈ {rates.eur.toFixed(2)} TWD · 1 ISK ≈ {rates.isk.toFixed(3)} TWD
+      </button>
+      {open ? (
+        <Modal title="匯率" onClose={() => setOpen(false)}>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            void saveHub("/api/hub/fx", { eur: Number(eur), isk: Number(isk) }, "PUT").then((next) => { onHub(next); setOpen(false); });
+          }}>
+            <label className="label" htmlFor="fx-eur">1 EUR 換台幣</label>
+            <input id="fx-eur" className="field" inputMode="decimal" value={eur} onChange={(event) => setEur(event.target.value)} />
+            <label className="label mt-3" htmlFor="fx-isk">1 ISK 換台幣</label>
+            <input id="fx-isk" className="field" inputMode="decimal" value={isk} onChange={(event) => setIsk(event.target.value)} />
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="btn btn-line" onClick={() => void saveHub("/api/hub/fx", { clear: true }, "PUT").then(onHub)}>恢復即時</button>
+              <button className="btn btn-ink" type="submit">使用</button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+function ExpenseList({ hub, onEdit, onHub }: { hub: HubState; onEdit: (expense: PublicExpense) => void; onHub: (next: HubState) => void }) {
+  if (hub.expenses.items.length === 0) return <p className="mt-4 text-sm text-[#e7c87e]">還沒有帳</p>;
+  return (
+    <ul className="mt-3 grid gap-2">
+      {hub.expenses.items.map((item) => (
+        <li key={item.id} className="hub-card px-4 py-3">
+          <div className="flex items-start justify-between gap-3">
+            <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onEdit(item)}>
+              <p className="m-0 font-bold text-[#13221c]">{item.title}</p>
+              <p className="mt-1 flex items-center gap-2 text-sm text-[#4b5b53]">
+                <Avatar person={findPerson(hub, item.payer)} size={22} />
+                {item.payer} 付了 {item.amount} {item.currency}
+              </p>
+              <p className="mt-1 text-sm font-bold text-[#13221c]">{formatTwd(item.twdCents)}</p>
+            </button>
+            <button type="button" className="text-btn" onClick={() => void saveHub("/api/hub/expenses", { id: item.id }, "DELETE").then(onHub)}>刪除</button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Settle({ hub, onHub }: { hub: HubState; onHub: (next: HubState) => void }) {
+  if (hub.expenses.transfers.length === 0) return <p className="hub-card mt-3 px-4 py-4 text-sm font-bold text-[#13221c]">目前已結清</p>;
+  return (
+    <ul className="mt-3 grid gap-2">
+      {hub.expenses.transfers.map((transfer) => (
+        <li key={`${transfer.from}-${transfer.to}-${transfer.cents}`} className="hub-card px-4 py-3">
+          <div className="flex items-center gap-2 font-bold text-[#13221c]">
+            <Avatar person={findPerson(hub, transfer.from)} size={36} />
+            <span>→</span>
+            <Avatar person={findPerson(hub, transfer.to)} size={36} />
+            <span>{formatTwd(transfer.cents)}</span>
+          </div>
+          <p className="mt-1 text-sm text-[#4b5b53]">{transfer.from} 付給 {transfer.to}</p>
+          <button
+            type="button"
+            className="btn btn-ink mt-3"
+            onClick={() => void saveHub("/api/hub/expenses", { op: "settle", from: transfer.from, to: transfer.to, cents: transfer.cents }).then(onHub)}
+          >
+            標記已結清
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Stats({ hub }: { hub: HubState }) {
+  const maxCategory = Math.max(1, ...hub.expenses.categories.map((row) => row.cents));
+  const total = hub.expenses.totalCents || 1;
+  return (
+    <div className="mt-3 grid gap-3">
+      <section className="hub-card p-4">
+        <h2 className="m-0 font-serif text-lg text-[#13221c]">分類</h2>
+        <ul className="mt-3 grid gap-2">
+          {hub.expenses.categories.map((row) => (
+            <li key={row.name}>
+              <div className="flex justify-between text-sm font-bold text-[#13221c]">
+                <span>{row.name}</span>
+                <span>{Math.round((row.cents / total) * 100)}% · {formatTwd(row.cents)}</span>
+              </div>
+              <div className="pack-track mt-1"><span style={{ width: `${(row.cents / maxCategory) * 100}%` }} /></div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="hub-card p-4">
+        <h2 className="m-0 font-serif text-lg text-[#13221c]">誰付了、該分多少</h2>
+        <ul className="mt-3 grid gap-3">
+          {hub.expenses.paid.map((row) => (
+            <li key={row.nickname} className="flex items-center gap-2">
+              <Avatar person={findPerson(hub, row.nickname)} size={32} />
+              <div className="min-w-0 flex-1">
+                <p className="m-0 font-bold text-[#13221c]">{row.nickname}</p>
+                <p className="m-0 text-sm text-[#4b5b53]">付了 {formatTwd(row.paid)} · 該分 {formatTwd(row.share)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function ExpenseSheet({
+  hub,
+  expense,
+  onClose,
+  onHub,
+}: {
+  hub: HubState;
+  expense: PublicExpense | null;
+  onClose: () => void;
+  onHub: (next: HubState) => void;
+}) {
+  const [title, setTitle] = useState(expense?.title ?? "");
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
+  const [currency, setCurrency] = useState<Currency>(expense?.currency ?? "EUR");
+  const [payer, setPayer] = useState(expense?.payer ?? hub.me.nickname);
+  const [mode, setMode] = useState<"equal" | "custom">(expense?.mode ?? "equal");
+  const [split, setSplit] = useState<string[]>(expense?.split ?? hub.people.map((person) => person.nickname));
+  const [custom, setCustom] = useState<Record<string, string>>(() => {
+    const seed: Record<string, string> = {};
+    for (const person of hub.people) {
+      const found = expense?.custom?.find((share) => share.nickname === person.nickname);
+      seed[person.nickname] = found ? String(found.amount) : "";
+    }
+    return seed;
+  });
+  const [error, setError] = useState<string | null>(null);
+  const rate = currency === "EUR" ? hub.expenses.rates.eur : currency === "ISK" ? hub.expenses.rates.isk : 1;
+  const value = Number(amount);
+  const preview = Number.isFinite(value) && value > 0 ? Math.round(value * rate * 100) : null;
+  const customSum = split.reduce((sum, name) => sum + (Number(custom[name]) || 0), 0);
+  const remaining = Number.isFinite(value) ? Math.round((value - customSum) * 100) / 100 : 0;
+
+  function toggle(name: string) {
+    setSplit((current) => (current.includes(name) ? current.filter((item) => item !== name) : [...current, name]));
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    const body = {
+      id: expense?.id,
+      title,
+      amount: Number(amount),
+      currency,
+      payer,
+      mode,
+      split,
+      custom: split.map((name) => ({ nickname: name, amount: Number(custom[name]) || 0 })),
+    };
+    try {
+      onHub(await saveHub("/api/hub/expenses", body, expense ? "PATCH" : "POST"));
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "請再試一次");
+    }
+  }
+
+  const eachShare = preview !== null && split.length > 0 ? Math.round(preview / split.length) : null;
+  const ready = Number(amount) > 0 && title.trim().length > 0 && split.length > 0 && (mode === "equal" || Math.abs(remaining) < 0.02);
+
+  return (
+    <Modal title="記一筆" onClose={onClose} testId="expense-modal">
+      <form onSubmit={(event) => void submit(event)}>
+        <div className="currency-seg" role="group" aria-label="幣別">
+          {CURRENCIES.map((item) => (
+            <button key={item} type="button" className={currency === item ? "is-on" : undefined} onClick={() => setCurrency(item)}>{item}</button>
+          ))}
+        </div>
+        <label className="amount-box mt-3" htmlFor="sheet-amount">
+          <input id="sheet-amount" inputMode="decimal" placeholder="輸入金額" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </label>
+        {currency !== "TWD" && preview !== null ? <p className="mt-2 text-center text-sm font-bold text-[#13221c]">約折合 {formatTwd(preview)}</p> : null}
+        <label className="label mt-4" htmlFor="sheet-title">項目名稱</label>
+        <input id="sheet-title" className="field" maxLength={24} placeholder="例如：超市採買、加油、晚餐" value={title} onChange={(event) => setTitle(event.target.value)} />
+        <p className="label mt-4">誰先付</p>
+        <div className="people-picks">
+          {hub.people.map((person) => (
+            <button key={person.nickname} type="button" className={payer === person.nickname ? "person-pick is-on" : "person-pick"} aria-pressed={payer === person.nickname} onClick={() => setPayer(person.nickname)}>
+              <Avatar person={person} size={28} />
+              {person.nickname}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-2">
+          <p className="label mb-0">分攤給誰</p>
+          <button type="button" className="ghost-chip" onClick={() => setSplit(hub.people.map((person) => person.nickname))}>全選</button>
+        </div>
+        <div className="currency-seg mt-2" role="group" aria-label="分攤方式">
+          <button type="button" className={mode === "equal" ? "is-on" : undefined} onClick={() => setMode("equal")}>平均分攤</button>
+          <button type="button" className={mode === "custom" ? "is-on" : undefined} onClick={() => setMode("custom")}>自訂金額</button>
+        </div>
+        <div className="people-picks mt-3">
+          {hub.people.map((person) => (
+            <button key={person.nickname} type="button" className={split.includes(person.nickname) ? "person-pick is-on" : "person-pick"} aria-pressed={split.includes(person.nickname)} onClick={() => toggle(person.nickname)}>
+              <Avatar person={person} size={28} />
+              {person.nickname}
+            </button>
+          ))}
+        </div>
+        {mode === "equal" && eachShare !== null ? (
+          <p className="mt-3 text-sm font-bold text-[#13221c]">共 {split.length} 人分攤 · 每人約 {formatTwd(eachShare)}</p>
+        ) : null}
+        {mode === "custom" ? (
+          <div className="mt-3 grid gap-2">
+            {split.map((name) => (
+              <label key={name} className="flex items-center gap-2 text-sm font-bold text-[#13221c]">
+                <Avatar person={findPerson(hub, name)} name={name} size={28} />
+                <span className="w-14">{name}</span>
+                <input className="field" inputMode="decimal" aria-label={`${name}的金額`} value={custom[name] ?? ""} onChange={(event) => setCustom((current) => ({ ...current, [name]: event.target.value }))} />
+              </label>
+            ))}
+            <p className={Math.abs(remaining) < 0.02 ? "text-sm font-bold text-[#14532d]" : "text-sm font-bold text-[#9a3412]"}>
+              {Math.abs(remaining) < 0.02 ? "金額已剛好 ✓" : `尚餘 ${remaining}`}
+            </p>
+          </div>
+        ) : null}
+        {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}
+        <button className="btn btn-ink btn-block mt-4" type="submit" disabled={!ready}>儲存這筆花費</button>
+      </form>
+    </Modal>
+  );
+}

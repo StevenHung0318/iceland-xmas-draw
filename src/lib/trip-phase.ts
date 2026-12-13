@@ -1,0 +1,115 @@
+const DEPARTURE_AT = Date.parse("2026-12-20T15:00:00.000Z");
+const FIRST_DAY = "2026-12-20";
+const LAST_DAY = "2027-01-05";
+
+export const FINALE_DAY = "2027-01-04";
+
+export type TripPhase =
+  | { kind: "countdown"; days: number; hours: number; minutes: number; seconds: number }
+  | { kind: "traveling"; day: number }
+  | { kind: "done" };
+
+export function taipeiDate(ms: number): string {
+  return new Date(ms + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function dayNumber(iso: string): number {
+  const [year, month, day] = iso.split("-").map(Number);
+  return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+}
+
+/** Countdown until 2026-12-20 23:00 Taipei, then the trip day, then the closing line. */
+export function tripPhase(now: number): TripPhase {
+  if (now < DEPARTURE_AT) {
+    const seconds = Math.floor((DEPARTURE_AT - now) / 1000);
+    return {
+      kind: "countdown",
+      days: Math.floor(seconds / 86_400),
+      hours: Math.floor((seconds % 86_400) / 3600),
+      minutes: Math.floor((seconds % 3600) / 60),
+      seconds: seconds % 60,
+    };
+  }
+  const today = taipeiDate(now);
+  if (today > LAST_DAY) return { kind: "done" };
+  return { kind: "traveling", day: dayNumber(today) - dayNumber(FIRST_DAY) + 1 };
+}
+
+/** Letters and the recap open on 1/4 Taipei time, or earlier when the host unlocks them. */
+export function surpriseOpen(unlocked: boolean, now: number): boolean {
+  return unlocked || taipeiDate(now) >= FINALE_DAY;
+}
+
+/** 留言 and 結案 stay hidden until the finale. Preview keeps both visible for QA. */
+export function surpriseTabsVisible(preview: boolean, finale: boolean): boolean {
+  return preview || finale;
+}
+
+export type PlaceId = "rovaniemi" | "reykjavik" | "thingvellir" | "vik" | "jokulsarlon";
+
+export type TripFocus = {
+  kind: "pretrip" | "enroute" | "finland" | "transfer" | "iceland" | "return" | "home";
+  placeId: PlaceId;
+  auroraLabel: string;
+  highlightDate: string | null;
+  flight: "summary" | "quiet" | "mid" | "return" | "none";
+};
+
+const PLACE_LABEL: Record<PlaceId, string> = {
+  rovaniemi: "羅瓦涅米",
+  reykjavik: "雷克雅維克",
+  thingvellir: "黃金圈",
+  vik: "南岸維克",
+  jokulsarlon: "冰河湖",
+};
+
+const ICELAND_DAY: Record<string, PlaceId> = {
+  "2026-12-27": "reykjavik",
+  "2026-12-28": "reykjavik",
+  "2026-12-29": "thingvellir",
+  "2026-12-30": "vik",
+  "2026-12-31": "vik",
+  "2027-01-01": "jokulsarlon",
+  "2027-01-02": "jokulsarlon",
+  "2027-01-03": "reykjavik",
+};
+
+export function guessPlace(text: string): PlaceId | null {
+  const value = text.toLowerCase();
+  if (/冰河湖|jökulsárlón|jokulsarlon/.test(value)) return "jokulsarlon";
+  if (/黃金圈|þingvellir|thingvellir/.test(value)) return "thingvellir";
+  if (/vík|\bvik\b|維克|南岸/.test(value)) return "vik";
+  if (/雷克雅維克|reykjavik|\bkef\b/.test(value)) return "reykjavik";
+  if (/羅瓦涅米|rovaniemi/.test(value)) return "rovaniemi";
+  return null;
+}
+
+function focus(kind: TripFocus["kind"], placeId: PlaceId, auroraLabel: string, highlightDate: string | null, flight: TripFocus["flight"]): TripFocus {
+  return { kind, placeId, auroraLabel, highlightDate, flight };
+}
+
+/** What the trip tab should lead with, in Taipei time. */
+export function tripFocus(now: number, hints: { date: string; text: string }[] = []): TripFocus {
+  const today = taipeiDate(now);
+  if (now < DEPARTURE_AT) {
+    return focus("pretrip", "rovaniemi", "首站 羅瓦涅米 · 今晚極光", null, "summary");
+  }
+  if (today <= "2026-12-20") {
+    return focus("enroute", "rovaniemi", "首站 羅瓦涅米 · 今晚極光", today, "summary");
+  }
+  if (today <= "2026-12-25") {
+    return focus("finland", "rovaniemi", "羅瓦涅米 · 今晚極光", today, "quiet");
+  }
+  if (today === "2026-12-26") {
+    return focus("transfer", "reykjavik", "雷克雅維克 · 今晚極光", today, "mid");
+  }
+  if (today <= "2027-01-03") {
+    const hinted = hints.filter((item) => item.date === today).map((item) => item.text).join(" ");
+    const placeId = guessPlace(hinted) ?? ICELAND_DAY[today] ?? "reykjavik";
+    return focus("iceland", placeId, `${PLACE_LABEL[placeId]} · 今晚極光`, today, "quiet");
+  }
+  if (today === "2027-01-04") {
+    return focus("return", "reykjavik", "雷克雅維克 · 今晚極光", today, "return");
+  }
+  return focus("home", "reykjavik", "", null, "none");
+}
