@@ -11,14 +11,28 @@ test("a note link is pulled out so the row can show an icon", () => {
   assert.deepEqual(noteLink("地圖 https://example.com/map."), { text: "地圖", href: "https://example.com/map" });
 });
 
-test("the flight home shows the London stop on the route", () => {
+test("the Helsinki hop and the flight home list each sector", () => {
   const home = FLIGHT_GROUPS.find((group) => group.title.startsWith("回程"));
   const hop = FLIGHT_GROUPS.find((group) => group.title.startsWith("中段"));
-  assert.equal(home?.legs[0]?.via, "經倫敦轉機");
-  assert.equal(home?.legs[0]?.pills.some((pill) => pill.text === "領取並重新托運行李"), true);
   assert.equal(FLIGHT_GROUPS[0]?.title, "去程 12/20–12/21 · 臺灣 → 芬蘭");
   assert.equal(hop?.title, "中段 12/26 · 芬蘭 → 冰島");
-  assert.equal(home?.title, "回程 2027/01/04 · 冰島 → 臺灣");
+  assert.equal(hop?.legs[0]?.carrier, "芬蘭航空 AY993");
+  assert.equal(hop?.legs[0]?.depart.code, "HEL");
+  assert.equal(hop?.legs[0]?.arrive.code, "KEF");
+  assert.equal(hop?.legs[0]?.arrive.place, "凱夫拉維克");
+  assert.equal(hop?.legs[0]?.pills.some((pill) => pill.text === "直飛"), true);
+  assert.equal(home?.title, "回程 2027/01/04–01/05 · 冰島 → 臺灣");
+  assert.deepEqual(
+    home?.legs.map((leg) => [leg.depart.code, leg.arrive.code, leg.carrier]),
+    [
+      ["KEF", "LGW", "冰島航空 FI470"],
+      ["LGW", "DXB", "阿聯酋 EK16"],
+      ["DXB", "TPE", "阿聯酋 EK366"],
+    ],
+  );
+  assert.equal(home?.legs.every((leg) => !leg.via), true);
+  assert.equal(home?.legs[0]?.pills.some((pill) => pill.text === "共掛 EK3384"), true);
+  assert.equal(home?.legs[0]?.pills.some((pill) => pill.text === "入境英國須備 UK ETA"), true);
   assert.equal(FLIGHT_GROUPS[0]?.legs.every((leg) => !leg.via), true);
 });
 
