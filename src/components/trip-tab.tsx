@@ -495,6 +495,8 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
   const [pending, setPending] = useState(false);
   const stops = hub?.stops.filter((stop) => stop.date === date) ?? [];
   const lodging = stops.filter((stop) => stop.category === "住宿");
+  const openStays = lodging.filter((stop) => !stop.time || stop.time === UNSET_TIME);
+  const timedStays = lodging.filter((stop) => stop.time && stop.time !== UNSET_TIME);
   const plans = stops.filter((stop) => stop.category !== "住宿");
   const overnight = sleepsOvernight(date);
 
@@ -607,7 +609,8 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
         <button type="button" className="chip-btn" onClick={() => openFresh()}>＋ 行程</button>
         </div>
       </div>
-      {plans.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
+      {openStays.length ? <StayBlock lodging={openStays} onHub={onHub} onEdit={openExisting} onAdd={() => openFresh("住宿")} /> : null}
+      {plans.length === 0 && openStays.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
       <ul className="mt-3 grid gap-2">
         {plans.map((stop) => {
           const linked = noteLink(stop.note);
@@ -636,7 +639,7 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
           );
         })}
       </ul>
-      {overnight ? <StayBlock lodging={lodging} onHub={onHub} onEdit={openExisting} onAdd={() => openFresh("住宿")} /> : null}
+      {overnight && (timedStays.length || !openStays.length) ? <StayBlock lodging={timedStays} onHub={onHub} onEdit={openExisting} onAdd={() => openFresh("住宿")} /> : null}
     </article>
   );
 }
