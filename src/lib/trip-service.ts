@@ -652,7 +652,7 @@ async function chargeImport(participantId: string): Promise<void> {
   });
 }
 
-export async function previewItinerary(body: Record<string, unknown>, signal?: AbortSignal): Promise<{ days: ReturnType<typeof diffImportDays> }> {
+export async function previewItinerary(body: Record<string, unknown>, signal?: AbortSignal): Promise<{ days: ReturnType<typeof diffImportDays>; missed: number[] }> {
   const { person } = await context();
   const text = typeof body.text === "string" ? body.text : "";
   let images: string[] = [];
@@ -666,9 +666,12 @@ export async function previewItinerary(body: Record<string, unknown>, signal?: A
   const pixels = images.map(imageBytes);
   await chargeImport(person.id);
   let drafts;
+  let missed: number[] = [];
   try {
     const { draftItinerary } = await import("./itinerary-ai");
-    drafts = await draftItinerary(text, uniqueTripDates(), signal, pixels);
+    const read = await draftItinerary(text, uniqueTripDates(), signal, pixels);
+    drafts = read.days;
+    missed = read.missed;
   } catch (error) {
     if (signal?.aborted) throw new AppError("已取消", 400);
     const known = error instanceof Error ? error.message : "";
@@ -677,7 +680,7 @@ export async function previewItinerary(body: Record<string, unknown>, signal?: A
       : isQuotaError(error) ? QUOTA_MESSAGE : RETRY_MESSAGE;
     throw new AppError(message, message === QUOTA_MESSAGE ? 402 : 502);
   }
-  return { days: diffImportDays(visibleStops(await readTrip()), drafts) };
+  return { days: diffImportDays(visibleStops(await readTrip()), drafts), missed };
 }
 
 export async function applyItinerary(body: Record<string, unknown>): Promise<HubState> {

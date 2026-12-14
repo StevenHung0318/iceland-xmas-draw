@@ -501,11 +501,23 @@ export function mapItineraryFailure(error: unknown): string {
 
 export type ItineraryModel = (model: string, prompt: string) => Promise<unknown>;
 
-export function itineraryPrompt(text: string, dates: readonly string[], hasImages = false): string {
+export function imageMissNote(index: number): string {
+  return `第 ${index} 張圖片沒有辨識到行程`;
+}
+
+export function itineraryPrompt(
+  text: string,
+  dates: readonly string[],
+  hasImages = false,
+  image?: { index: number; count: number },
+): string {
   return [
     hasImages
       ? "把使用者貼上的文字和附上的照片整理成結構化資料。只根據看得到的文字或照片，不要發明沒寫到、沒拍到的活動、餐廳或住宿。"
       : "把使用者貼上的行程整理成結構化資料。只根據原文，不要發明沒寫到的活動、餐廳或住宿。",
+    image
+      ? `這是第 ${image.index} 張照片，一共 ${image.count} 張。每一張都要讀。請只輸出這一張照片上的行程，不要略過，也不要把別張照片的內容混進來。`
+      : "",
     "空白的日子不要輸出。像「再看看」「怎麼安排」這種還沒決定的句子，不要寫成行程。",
     "不要輸出訂位編號、PIN、訂單號、電話。",
     "date 用 YYYY-MM-DD，而且必須是這些日子之一：" + dates.join(", "),
@@ -514,7 +526,7 @@ export function itineraryPrompt(text: string, dates: readonly string[], hasImage
     "stayName 與 stayAddress 沒有就 null。stayTime 只有入住那一句自己寫了時間才填，否則 null。住宿可以沒有時間。",
     "activities 是景點或活動，transport 是飛機、火車、開車、接駁。",
     text.trim() ? "原文：\n" + text.trim() : hasImages ? "沒有貼文字，請只讀照片。" : "原文：",
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 function acceptedDays(raw: unknown, dates: readonly string[]): ImportDayDraft[] {
@@ -522,17 +534,74 @@ function acceptedDays(raw: unknown, dates: readonly string[]): ImportDayDraft[] 
   return modelDaysToDrafts(raw as { days?: ModelDay[] | null }, dates);
 }
 
+function draftStopKey(stop: ImportStopDraft): string {
+  return [stop.category, stop.title.trim(), stop.time ?? "", (stop.address ?? "").trim()].join("|");
+}
+
+/** Combine per-photo reads. The same activity seen twice is kept once. */
+export function mergeDraftDays(groups: readonly ImportDayDraft[][]): ImportDayDraft[] {
+  const byDate = new Map<string, ImportDayDraft>();
+  for (const group of groups) {
+    for (const day of group) {
+      const existing = byDate.get(day.date);
+      if (!existing) {
+        byDate.set(day.date, { ...day, stops: orderDayStops(day.stops) });
+        continue;
+      }
+      const seen = new Set(existing.stops.map(draftStopKey));
+      const stops = [...existing.stops];
+      for (const stop of day.stops) {
+        const key = draftStopKey(stop);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        stops.push(stop);
+      }
+      existing.stops = orderDayStops(stops);
+      if (!existing.city && day.city) existing.city = day.city;
+      existing.needsConfirm = existing.needsConfirm || day.needsConfirm;
+      existing.dateUncertain = existing.dateUncertain || day.dateUncertain;
+    }
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export async function readItinerarySources(
+  text: string,
+  dates: readonly string[],
+  imageCount: number,
+  call: (model: string, prompt: string, imageIndex: number | null) => Promise<unknown>,
+): Promise<{ days: ImportDayDraft[]; missed: number[] }> {
+  const raw = text.trim();
+  if (!raw && imageCount === 0) throw new Error("請先貼上行程或上傳照片");
+  const groups: ImportDayDraft[][] = [];
+  const missed: number[] = [];
+  if (raw) groups.push(await readItineraryText(text, dates, (model, prompt) => call(model, prompt, null)));
+  for (let index = 0; index < imageCount; index += 1) {
+    const days = await readItineraryText("", dates, (model, prompt) => call(model, prompt, index), {
+      hasImages: true,
+      imageIndex: index + 1,
+      imageCount,
+    });
+    if (days.length === 0) missed.push(index + 1);
+    else groups.push(days);
+  }
+  return { days: mergeDraftDays(groups), missed };
+}
+
 export async function readItineraryText(
   text: string,
   dates: readonly string[],
   call: ItineraryModel,
-  options?: { hasImages?: boolean },
+  options?: { hasImages?: boolean; imageIndex?: number; imageCount?: number },
 ): Promise<ImportDayDraft[]> {
   const raw = text.trim();
   const hasImages = options?.hasImages === true;
   if (!raw && !hasImages) throw new Error("請先貼上行程或上傳照片");
   if (text.length > IMPORT_MAX_CHARS) throw new Error("文字太長，請少貼一點");
-  const prompt = itineraryPrompt(raw, dates, hasImages);
+  const image = options?.imageIndex && options.imageCount
+    ? { index: options.imageIndex, count: options.imageCount }
+    : undefined;
+  const prompt = itineraryPrompt(raw, dates, hasImages, image);
   const finish = (days: ImportDayDraft[]) => (hasImages ? days : stripInventedTimes(raw, days, dates));
   const once = async (model: string) => finish(acceptedDays(await call(model, prompt), dates));
   try {

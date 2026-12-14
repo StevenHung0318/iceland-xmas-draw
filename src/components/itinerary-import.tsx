@@ -16,6 +16,7 @@ import {
   importSummary,
   isChosenTime,
   needsChosenTime,
+  imageMissNote,
   orderDayStops,
   restatus,
   willWrite,
@@ -81,6 +82,7 @@ export function ItineraryImport({
   const [mode, setMode] = useState<"manual" | "paste">("manual");
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<ImportPhoto[]>([]);
+  const [missed, setMissed] = useState<number[]>([]);
   const [phase, setPhase] = useState<"paste" | "loading" | "review">("paste");
   const [days, setDays] = useState<ImportDayView[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -166,15 +168,17 @@ export function ItineraryImport({
     setNotice(null);
     setLine(0);
     try {
-      const result = await api<{ days: ImportDayView[] }>("/api/hub/itinerary", {
+      const result = await api<{ days: ImportDayView[]; missed?: number[] }>("/api/hub/itinerary", {
         method: "POST",
         body: JSON.stringify({ text, images: photos.map((photo) => photo.dataUrl) }),
         signal: controller.signal,
       });
+      const blank = result.missed ?? [];
+      setMissed(blank);
       setDays(result.days.map((day) => ({ ...day, stops: orderDayStops(day.stops), before: orderDayStops(day.before) })));
       if (!result.days.length) {
         setPhase("paste");
-        setNotice("沒有讀到可以排的日子。空著的日子會維持還沒排。");
+        setNotice(blank.length ? blank.map(imageMissNote).join(" ") : "沒有讀到可以排的日子。空著的日子會維持還沒排。");
         return;
       }
       setPhase("review");
@@ -243,6 +247,7 @@ export function ItineraryImport({
       setMode("manual");
       setText("");
       setPhotos([]);
+      setMissed([]);
       setToast(true);
     } catch (caught) {
       setNotice(caught instanceof ApiError ? caught.message : "沒寫入，行程還是原本的。");
@@ -332,6 +337,7 @@ export function ItineraryImport({
             <div className="review-scroll">
               <p className="m-0 text-sm font-extrabold text-[#13221c]" data-testid="import-summary">{importSummary(days)}</p>
               <p className="field-hint">勾選的日子會改成下面這份。沒勾的、沒寫到的日子不會動。</p>
+              {missed.map((index) => <p key={index} className="field-hint" role="status" data-testid={`import-missed-${index}`}>{imageMissNote(index)}</p>)}
               {cards.map((day) => {
                 const tone = dayTone(day);
                 const clashes = duplicateTimeKeys(day.stops);

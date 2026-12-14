@@ -1,7 +1,7 @@
 import { generateText, gateway, Output } from "ai";
 import { z } from "zod";
 
-import { ITINERARY_MODELS, modelDaysToDrafts, readItineraryText, type ImportDayDraft } from "./itinerary-import";
+import { ITINERARY_MODELS, modelDaysToDrafts, readItinerarySources, type ImportDayDraft } from "./itinerary-import";
 
 const itemSchema = z.object({
   title: z.string(),
@@ -52,13 +52,11 @@ export async function draftItinerary(
   dates: readonly string[],
   signal?: AbortSignal,
   images: readonly Uint8Array[] = [],
-): Promise<ImportDayDraft[]> {
-  return readItineraryText(
-    text,
-    dates,
-    (model, prompt) => callItineraryModel(model, prompt, signal, images),
-    { hasImages: images.length > 0 },
-  );
+): Promise<{ days: ImportDayDraft[]; missed: number[] }> {
+  return readItinerarySources(text, dates, images.length, (model, prompt, imageIndex) => {
+    const image = imageIndex == null ? undefined : images[imageIndex];
+    return callItineraryModel(model, prompt, signal, image ? [image] : []);
+  });
 }
 
 export { ITINERARY_MODELS, modelDaysToDrafts };

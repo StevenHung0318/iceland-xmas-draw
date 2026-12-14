@@ -111,7 +111,13 @@ export function AppRefresh() {
       {bar ? <div className="top-progress" role="progressbar" aria-label="更新中" /> : null}
       {splash ? (
         <div className="boot-screen" role="status" aria-label="Tripola">
-          <p className="boot-mark">Tripola</p>
+          <div className="boot-lockup">
+            <div className="boot-logo-wrap">
+              <span className="boot-orbit" aria-hidden="true" />
+              <img className="boot-logo" src="/icon-512.png" alt="" width={96} height={96} />
+            </div>
+            <p className="boot-word">Tripola</p>
+          </div>
         </div>
       ) : null}
     </>
