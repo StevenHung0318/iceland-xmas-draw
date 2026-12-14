@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/client";
 import { formatCelsius, noteLink } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
 import { auroraDetail, type DayLive } from "@/lib/live";
+import { UNSET_TIME, displayTime, isChosenTime } from "@/lib/itinerary-import";
 import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, stayMapsQuery, TIME_SLOTS, uniqueTripDates, type FlightLeg } from "@/lib/trip-data";
 import { flightCountdown, flightDeck, flightDetailsOpen, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
@@ -483,10 +484,12 @@ function DaySwitcher({ hub, onHub, date, today, fresh, onDate, onFresh }: { hub:
 
 function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { date: string; hub: HubState | null; onHub: (next: HubState) => void; today?: boolean; fresh?: boolean; onFresh: (dates: string[]) => void }) {
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  const [time, setTime] = useState("09:00");
+  const [time, setTime] = useState("");
   const [note, setNote] = useState("");
-  const [category, setCategory] = useState<(typeof PLAN_CATEGORIES)[number] | "自訂">("景點");
+  const [address, setAddress] = useState("");
+  const [category, setCategory] = useState<(typeof PLAN_CATEGORIES)[number] | "住宿" | "自訂">("景點");
   const [customCategory, setCustomCategory] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -494,6 +497,40 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
   const lodging = stops.filter((stop) => stop.category === "住宿");
   const plans = stops.filter((stop) => stop.category !== "住宿");
   const overnight = sleepsOvernight(date);
+
+  function resetForm() {
+    setEditingId(null);
+    setTitle("");
+    setTime("");
+    setNote("");
+    setAddress("");
+    setCategory("景點");
+    setCustomCategory("");
+    setError(null);
+  }
+
+  function openFresh(nextCategory: typeof category = "景點") {
+    resetForm();
+    setCategory(nextCategory);
+    setOpen(true);
+  }
+
+  function openExisting(stop: { id: string; title: string; time: string | null; note: string | null; category: string; address?: string | null }) {
+    setEditingId(stop.id);
+    setTitle(stop.title);
+    setTime(stop.time === UNSET_TIME || (stop.time && isChosenTime(stop.time)) ? stop.time : "");
+    setNote(stop.note ?? "");
+    setAddress(stop.address ?? "");
+    if (stop.category === "景點" || stop.category === "吃飯" || stop.category === "交通" || stop.category === "住宿") {
+      setCategory(stop.category);
+      setCustomCategory("");
+    } else {
+      setCategory("自訂");
+      setCustomCategory(stop.category);
+    }
+    setError(null);
+    setOpen(true);
+  }
 
   async function add(event: React.FormEvent) {
     event.preventDefault();
@@ -506,12 +543,14 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
         setPending(false);
         return;
       }
-      onHub(await saveHub("/api/hub/stops", { date, title, time, note, category: label }));
-      setTitle("");
-      setTime("09:00");
-      setNote("");
-      setCategory("景點");
-      setCustomCategory("");
+      if (!isChosenTime(time)) {
+        setError("請選時間");
+        setPending(false);
+        return;
+      }
+      const body = { date, title, time, note, address, category: label };
+      onHub(await saveHub("/api/hub/stops", editingId ? { ...body, id: editingId } : body, editingId ? "PATCH" : "POST"));
+      resetForm();
       setOpen(false);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "請再試一次");
@@ -529,17 +568,20 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
         </h3>
         <div className="flex items-center gap-2">
         <ItineraryImport
-          hub={hub}
           onHub={onHub}
           onFresh={onFresh}
           open={open}
+          editing={Boolean(editingId)}
           onClose={() => setOpen(false)}
           manual={(
             <form onSubmit={(event) => void add(event)}>
               <label className="label" htmlFor={`stop-${date}`}>行程</label>
-              <input id={`stop-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
+              <input id={`stop-${date}`} className="field" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} required />
               <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
               <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
+                <option value="">請選時間</option>
+                <option value={UNSET_TIME}>未定</option>
+                {time && time !== UNSET_TIME && !(TIME_SLOTS as readonly string[]).includes(time) ? <option value={time}>{time}</option> : null}
                 {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
               </select>
               <p className="label mt-2">分類</p>
@@ -547,19 +589,22 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
                 {PLAN_CATEGORIES.map((item) => (
                   <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>{item}</button>
                 ))}
+                <button type="button" className={category === "住宿" ? "choice is-on" : "choice"} onClick={() => setCategory("住宿")}>住宿</button>
                 <button type="button" className={category === "自訂" ? "choice is-on" : "choice"} onClick={() => setCategory("自訂")}>自訂</button>
               </div>
               {category === "自訂" ? (
                 <input className="field mt-2" maxLength={6} aria-label="自訂分類" placeholder="例如極光" value={customCategory} onChange={(event) => setCustomCategory(event.target.value)} required />
               ) : null}
+              <label className="label mt-2" htmlFor={`place-${date}`}>地點或地址</label>
+              <input id={`place-${date}`} className="field" maxLength={80} value={address} onChange={(event) => setAddress(event.target.value)} />
               <label className="label mt-2" htmlFor={`note-${date}`}>備註或連結</label>
               <input id={`note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
               {error ? <p className="field-error" role="alert">{error}</p> : null}
-              <button className="btn btn-ink btn-block mt-4" type="submit" disabled={pending}>{pending ? "…" : "加入這天"}</button>
+              <button className="btn btn-ink btn-block mt-4" type="submit" disabled={pending}>{pending ? "…" : editingId ? "儲存" : "加入這天"}</button>
             </form>
           )}
         />
-        <button type="button" className="chip-btn" onClick={() => setOpen(true)}>＋ 行程</button>
+        <button type="button" className="chip-btn" onClick={() => openFresh()}>＋ 行程</button>
         </div>
       </div>
       {plans.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
@@ -571,8 +616,9 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
               <div className="min-w-0 flex-1">
                 <p className="m-0 font-bold text-[#13221c]">
                   <span className={`stop-tag is-${stop.category}`}>{stop.category}</span>
-                  {stop.time ? `${stop.time} ` : ""}{stop.title}
+                  {displayTime(stop.time)} {stop.title}
                 </p>
+                {stop.address ? <p className="mt-1 text-sm font-semibold text-[#4b5b53]">{stop.address}</p> : null}
                 {linked.text ? <p className="mt-1 text-sm text-[#4b5b53]">{linked.text}</p> : null}
               </div>
               <div className="stop-actions">
@@ -584,91 +630,86 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
                 <a className="icon-btn" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(linked.text || stop.title)}`} target="_blank" rel="noopener noreferrer" aria-label="導航">
                   <PinIcon />
                 </a>
-                <button type="button" className="icon-btn is-danger" aria-label="刪除" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}>
-                  <TrashIcon />
-                </button>
+                <StopMenu onEdit={() => openExisting(stop)} onDelete={async () => onHub(await saveHub("/api/hub/stops", { id: stop.id }, "DELETE"))} />
               </div>
             </li>
           );
         })}
       </ul>
-      {overnight ? <StayBlock date={date} lodging={lodging} onHub={onHub} /> : null}
+      {overnight ? <StayBlock lodging={lodging} onHub={onHub} onEdit={openExisting} onAdd={() => openFresh("住宿")} /> : null}
     </article>
   );
 }
 
 function StayBlock({
-  date,
   lodging,
   onHub,
+  onEdit,
+  onAdd,
 }: {
-  date: string;
-  lodging: { id: string; title: string; note: string | null; address?: string | null }[];
+  lodging: { id: string; title: string; time: string | null; note: string | null; category: string; address?: string | null }[];
   onHub: (next: HubState) => void;
+  onEdit: (stop: { id: string; title: string; time: string | null; note: string | null; category: string; address?: string | null }) => void;
+  onAdd: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  function begin(item?: { id: string; title: string; note: string | null }) {
-    setEditing(item?.id ?? null);
-    setTitle(item?.title ?? "");
-    setNote(item?.note ?? "");
-    setOpen(true);
-    setError(null);
-  }
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    setError(null);
-    try {
-      const body = { date, title, note, category: "住宿", time: "" };
-      onHub(await saveHub("/api/hub/stops", editing ? { ...body, id: editing } : body, editing ? "PATCH" : "POST"));
-      setOpen(false);
-      setEditing(null);
-      setTitle("");
-      setNote("");
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "請再試一次");
-    }
-  }
-
   return (
     <div className="stay-block" data-testid="stay-block">
       <div className="stay-row">
         <p className="stay-kicker">住宿</p>
-        <button type="button" className="chip-btn is-gold" onClick={() => (open ? setOpen(false) : begin())}>{open ? "取消" : "＋ 住宿"}</button>
+        <button type="button" className="chip-btn is-gold" onClick={onAdd}>＋ 住宿</button>
       </div>
-      {lodging.length === 0 && !open ? <p className="stay-name">尚未填寫住宿</p> : null}
+      {lodging.length === 0 ? <p className="stay-name">尚未填寫住宿</p> : null}
       {lodging.map((stop) => {
         const linked = noteLink(stop.note);
         return (
           <div key={stop.id} className="stay-row mt-2">
             <div className="min-w-0 flex-1">
-              <p className="stay-name">{stop.title}</p>
+              <p className="stay-name">{displayTime(stop.time)} {stop.title}</p>
               {stop.address ? <p className="stay-note">{stop.address}</p> : null}
               {linked.text ? <p className="stay-note">{linked.text}</p> : null}
             </div>
             <div className="stop-actions">
               {linked.href ? <a className="icon-btn is-gold" href={linked.href} target="_blank" rel="noopener noreferrer" aria-label="開啟連結"><LinkIcon /></a> : null}
               <a className="icon-btn is-gold" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address?.trim() || stayMapsQuery(stop.id, stop.title))}`} target="_blank" rel="noopener noreferrer" aria-label="地圖"><PinIcon /></a>
-              <button type="button" className="chip-btn is-gold" onClick={() => begin(stop)}>修改</button>
-              <button type="button" className="icon-btn is-gold" aria-label="刪除住宿" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}><TrashIcon /></button>
+              <StopMenu onEdit={() => onEdit(stop)} onDelete={async () => onHub(await saveHub("/api/hub/stops", { id: stop.id }, "DELETE"))} />
             </div>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function StopMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+  return (
+    <div className="gear-menu-wrap" ref={ref}>
+      <button type="button" className="icon-btn" aria-label="更多" data-testid="stop-menu" onClick={() => { setConfirm(false); setOpen((value) => !value); }}>⋯</button>
       {open ? (
-        <form className="mt-3" onSubmit={(event) => void save(event)}>
-          <label className="label is-light" htmlFor={`stay-${date}`}>住宿名稱</label>
-          <input id={`stay-${date}`} className="field" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} required />
-          <label className="label is-light mt-2" htmlFor={`stay-note-${date}`}>地址、備註或連結</label>
-          <input id={`stay-note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
-          {error ? <p className="mt-2 text-sm font-bold text-[#ffd0c8]">{error}</p> : null}
-          <button className="btn btn-gold btn-block mt-3" type="submit">{editing ? "儲存住宿" : "加入住宿"}</button>
-        </form>
+        <div className="gear-menu" role="menu">
+          {confirm ? (
+            <div className="gear-menu-confirm">
+              <p>確定刪除？</p>
+              <button type="button" className="gear-menu-item" onClick={() => setConfirm(false)}>取消</button>
+              <button type="button" className="gear-menu-item is-danger" onClick={() => { setOpen(false); void onDelete(); }}>刪除</button>
+            </div>
+          ) : (
+            <>
+              <button type="button" role="menuitem" className="gear-menu-item" onClick={() => { setOpen(false); onEdit(); }}>編輯</button>
+              <button type="button" role="menuitem" className="gear-menu-item is-danger" onClick={() => setConfirm(true)}>刪除</button>
+            </>
+          )}
+        </div>
       ) : null}
     </div>
   );

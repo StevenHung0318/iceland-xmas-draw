@@ -19,6 +19,11 @@ export function toPerson(nickname: string, avatar: string | null): PublicPerson 
   return { nickname, initial: personInitial(nickname), color: personColor(nickname), avatar };
 }
 
+function rankTime(time: string | null | undefined): string {
+  if (!time || time === "未定") return "";
+  return time;
+}
+
 export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: FxQuote, now = Date.now(), preview = false): HubState {
   const names = new Map(room.participants.map((person) => [person.id, person.nickname]));
   const nickname = (id: string) => names.get(id) ?? "";
@@ -110,7 +115,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
     people,
     stops: mergeSeededStays([...doc.stops], doc.hiddenSeeds)
       .map((stop) => ({ ...stop, category: parseStopCategory(stop.category) ?? "景點" }))
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99:99").localeCompare(b.time ?? "99:99")),
+      .sort((a, b) => a.date.localeCompare(b.date) || rankTime(a.time).localeCompare(rankTime(b.time))),
     gear,
     gearSummary: { total: gear.length, ready, short: gear.length - ready, mine, consensus: gear.length - ready === 0 },
     syncedGear: mySyncedGear(doc.gear, viewerId),

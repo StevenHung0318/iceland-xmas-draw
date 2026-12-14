@@ -13,6 +13,20 @@ export const IMPORT_RATE_WINDOW_MS = 60 * 60 * 1000;
 export const IMPORT_UNDO_KEY = "santa:trip:itinerary-undo";
 export const IMPORT_RATE_KEY = "santa:trip:import-rate";
 
+/** A person chose “no clock time”. The model is not allowed to write this itself. */
+export const UNSET_TIME = "未定";
+
+export function isChosenTime(time: string | null | undefined): boolean {
+  if (!time) return false;
+  if (time === UNSET_TIME) return true;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
+export function displayTime(time: string | null | undefined): string {
+  if (!time || time === UNSET_TIME) return "時間未定";
+  return time;
+}
+
 export const QUOTA_MESSAGE = "AI 額度暫時用完，請稍後再試，或先手動編輯行程";
 export const RETRY_MESSAGE = "沒讀成，再按一次就好。你貼的文字還在。";
 
@@ -188,8 +202,8 @@ export function importSummary(days: readonly ImportDayView[]): string {
   const parts: string[] = [];
   if (added) parts.push(`新增 ${added} 天`);
   if (changed) parts.push(`修改 ${changed} 天`);
-  if (confirm) parts.push(`需要你確認 ${confirm} 天`);
-  return parts.length ? parts.join("、") : "沒有要改的日子";
+  if (confirm) parts.push(`${confirm} 天要你看一下`);
+  return parts.length ? parts.join(" · ") : "沒有要改的日子";
 }
 
 export function willWrite(day: ImportDayView): boolean {
@@ -198,10 +212,19 @@ export function willWrite(day: ImportDayView): boolean {
   return day.stops.some((stop) => stop.title.trim());
 }
 
+export function missingTimeCount(days: readonly ImportDayView[]): number {
+  return days.reduce((total, day) => {
+    if (!day.included || !willWrite(day) || day.choice === "keep") return total;
+    return total + day.stops.filter((stop) => stop.title.trim() && !isChosenTime(stop.time)).length;
+  }, 0);
+}
+
 export function applyGate(days: readonly ImportDayView[]): { ok: boolean; count: number; reason: string | null } {
   const pending = days.filter((day) => day.included && day.status === "conflict" && day.choice !== "replace" && day.choice !== "keep");
   const count = days.filter(willWrite).length;
-  if (pending.length) return { ok: false, count, reason: `還有 ${pending.length} 天要選取代或保留` };
+  const missing = missingTimeCount(days);
+  if (pending.length) return { ok: false, count, reason: `還有 ${pending.length} 天要先選擇` };
+  if (missing) return { ok: false, count, reason: `還有 ${missing} 筆沒選時間` };
   if (!count) return { ok: false, count: 0, reason: "勾選要寫入的日子" };
   return { ok: true, count, reason: null };
 }
@@ -240,7 +263,7 @@ function pushItem(
   if (!title.text) return;
   const note = tidy(item.note, 80);
   const address = tidy(item.address, 80);
-  const clock = category === "住宿" ? { time: null, uncertain: false } : readClock(item.time);
+  const clock = readClock(item.time === UNSET_TIME ? null : item.time);
   const parsed = parseStopCategory(category) ?? "景點";
   bucket.push({
     category: parsed,
@@ -379,7 +402,7 @@ function cleanDraft(stop: ImportStopDraft): Stop | null {
     id: "",
     date: "",
     title: title.text,
-    time: category === "住宿" ? null : readClock(stop.time).time,
+    time: stop.time === UNSET_TIME ? UNSET_TIME : readClock(stop.time).time,
     note: note.text || null,
     category,
   };

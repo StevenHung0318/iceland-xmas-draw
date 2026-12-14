@@ -8,8 +8,10 @@ import {
   ITINERARY_MODELS,
   QUOTA_MESSAGE,
   RETRY_MESSAGE,
+  UNSET_TIME,
   applyGate,
   buildImportedTrip,
+  isChosenTime,
   diffImportDays,
   importBlockReason,
   importSummary,
@@ -19,8 +21,6 @@ import {
   readClock,
   readItineraryText,
   resolveTripDate,
-  restoreItinerary,
-  snapshotItinerary,
   stripItineraryPII,
   visibleStops,
   type ImportDayDraft,
@@ -243,8 +243,8 @@ test("merge only changes mentioned days and conflicts need an explicit choice", 
   assert.equal(diff[0]?.status, "conflict");
   assert.equal(diff[0]?.needsConfirm, true);
   assert.equal(applyGate(diff).ok, false);
-  assert.match(applyGate(diff).reason ?? "", /取代/);
-  assert.equal(importSummary(diff), "修改 1 天、需要你確認 1 天");
+  assert.match(applyGate(diff).reason ?? "", /選擇/);
+  assert.equal(importSummary(diff), "修改 1 天 · 1 天要你看一下");
   const blocked = buildImportedTrip({ stops: existing, hiddenSeeds: [], gear: ["keep"] }, existing, diff, () => "new");
   assert.equal("error" in blocked, false);
   if ("error" in blocked) return;
@@ -271,7 +271,7 @@ test("merge only changes mentioned days and conflicts need an explicit choice", 
   assert.equal(importBlockReason(existing, diff), applyGate(diff).reason);
 });
 
-test("replacing the seeded Hekla stay can be undone without touching gear", () => {
+test("replacing the seeded Hekla stay leaves gear alone", () => {
   const doc = { stops: [] as Stop[], hiddenSeeds: [] as string[], gear: [{ id: "gear-1" }], version: 4 };
   const visible = visibleStops(doc);
   const drafts: ImportDayDraft[] = [
@@ -289,15 +289,43 @@ test("replacing the seeded Hekla stay can be undone without touching gear", () =
   if ("error" in replaced) throw new Error(replaced.error);
   assert.equal(replaced.hiddenSeeds.includes("stay-hekla-2027-01-02"), true);
   assert.equal(replaced.stops[0]?.title, "冰屋 ÖÖD Hekla Horizon");
-  assert.equal({ ...doc, stops: replaced.stops, hiddenSeeds: replaced.hiddenSeeds }.gear, doc.gear);
-  const snapshot = snapshotItinerary(doc);
-  const restored = restoreItinerary({ ...doc, stops: replaced.stops, hiddenSeeds: replaced.hiddenSeeds }, snapshot);
-  assert.equal(restored.stops.length, 0);
-  assert.deepEqual(restored.hiddenSeeds, []);
-  assert.equal(restored.gear, doc.gear);
-  assert.equal(restored.version, 4);
-  const again = visibleStops(restored);
-  assert.equal(again.some((item) => item.id === "stay-hekla-2027-01-02"), true);
+  const saved = { ...doc, stops: replaced.stops, hiddenSeeds: replaced.hiddenSeeds };
+  assert.equal(saved.gear, doc.gear);
+  assert.equal(saved.version, 4);
+  assert.equal(saved.stops[0]?.title, "冰屋 ÖÖD Hekla Horizon");
+});
+
+test("the model never marks a time as unset, and apply waits until each included item has a choice", () => {
+  const mapped = modelDaysToDrafts({
+    days: [{
+      date: "2026-12-23",
+      city: null,
+      stayName: null,
+      stayAddress: null,
+      activities: [{ title: "附近晃", time: null, note: null }],
+      transport: [],
+    }],
+  }, uniqueTripDates());
+  assert.equal(mapped[0]?.stops[0]?.time, null);
+  assert.notEqual(mapped[0]?.stops[0]?.time, UNSET_TIME);
+  const day = {
+    date: "2026-12-23",
+    city: null,
+    dateUncertain: false,
+    needsConfirm: false,
+    before: [],
+    status: "add" as const,
+    included: true,
+    choice: null,
+    stops: [{ category: "景點", title: "附近晃", time: null, note: null, address: null, needsConfirm: false }],
+  };
+  assert.equal(isChosenTime(null), false);
+  assert.equal(isChosenTime(UNSET_TIME), true);
+  assert.match(applyGate([day]).reason ?? "", /3|沒選時間/);
+  assert.equal(applyGate([day]).reason, "還有 1 筆沒選時間");
+  assert.equal(applyGate([{ ...day, included: false }]).reason, "勾選要寫入的日子");
+  const chosen = { ...day, stops: [{ ...day.stops[0], time: UNSET_TIME }] };
+  assert.equal(applyGate([chosen]).ok, true);
 });
 
 test("rate limit is per window and imported text does not move the city skeleton", () => {

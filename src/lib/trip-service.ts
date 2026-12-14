@@ -26,7 +26,6 @@ import { getStore } from "./store";
 import { canSettleTransfer, isCurrency } from "./settlement";
 import {
   IMPORT_RATE_KEY,
-  IMPORT_UNDO_KEY,
   QUOTA_MESSAGE,
   RETRY_MESSAGE,
   buildImportedTrip,
@@ -35,11 +34,9 @@ import {
   isQuotaError,
   nextImportHits,
   parseImportSelection,
-  restoreItinerary,
-  snapshotItinerary,
+  UNSET_TIME,
   visibleStops,
   type ImportRateDoc,
-  type ItineraryUndoDoc,
 } from "./itinerary-import";
 import { isExpenseCategory, parseStopCategory, SEEDED_STAYS, TRIP_DATE_SET, uniqueTripDates } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
@@ -149,9 +146,7 @@ async function resolveFx(doc: TripDoc): Promise<FxQuote> {
 }
 
 async function publish(doc: TripDoc, room: RoomDoc, viewerId: string): Promise<HubState> {
-  const hub = toPublicHub(normalize(doc), room, viewerId, await resolveFx(doc), Date.now(), isPreviewMode());
-  const undo = await getStore().getBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY);
-  return { ...hub, itineraryUndo: Boolean(undo?.active) };
+  return toPublicHub(normalize(doc), room, viewerId, await resolveFx(doc), Date.now(), isPreviewMode());
 }
 
 function requireInt(input: unknown, min: number, max: number, message: string): number {
@@ -183,13 +178,19 @@ function requireRate(input: unknown, min: number, max: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
+function stopAddress(input: unknown): { address?: string } {
+  const address = optionalText(input, 80, "地址請在 80 字以內");
+  return address ? { address } : {};
+}
+
 function requireClock(input: unknown, required: boolean): string | null {
+  if (input === UNSET_TIME) return UNSET_TIME;
   if (input == null || input === "") {
     if (required) throw new AppError("請選時間", 400);
     return null;
   }
-  const pattern = required ? /^([01]\d|2[0-3]):(00|30)$/ : /^([01]\d|2[0-3]):[0-5]\d$/;
-  if (typeof input !== "string" || !pattern.test(input)) throw new AppError(required ? "請選時間" : "時間請用 09:30", 400);
+  const pattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (typeof input !== "string" || !pattern.test(input)) throw new AppError("請選時間", 400);
   return input;
 }
 
@@ -299,9 +300,10 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
       id: randomUUID(),
       date: requireTripDate(body.date),
       title: requireText(body.title, 1, 60, "請填名稱"),
-      time: requireClock(body.time, body.category !== "住宿"),
+      time: requireClock(body.time, true),
       note: optionalText(body.note, 80, "備註請在 80 字以內"),
       category: requireStopCategory(body.category),
+      ...stopAddress(body.address),
     });
     return trip;
   });
@@ -319,9 +321,12 @@ export async function patchStop(body: Record<string, unknown>): Promise<HubState
     }
     if (!stop) throw new AppError("找不到這個行程", 404);
     stop.title = requireText(body.title, 1, 60, "請填名稱");
-    stop.time = requireClock(body.time, body.category !== "住宿");
+    stop.time = requireClock(body.time, true);
     stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     stop.category = requireStopCategory(body.category);
+    const address = optionalText(body.address, 80, "地址請在 80 字以內");
+    if (address) stop.address = address;
+    else delete stop.address;
     return trip;
   });
   return publish(doc, room, person.id);
@@ -667,17 +672,6 @@ export async function applyItinerary(body: Record<string, unknown>): Promise<Hub
   const next = buildImportedTrip(current, visible, selected, randomUUID);
   if ("error" in next) throw new AppError(next.error, 400);
   if (next.wrote === 0) throw new AppError("勾選要寫入的日子", 400);
-  const snapshot = snapshotItinerary(current);
-  await replaceBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY, () => ({ ...snapshot, version: 1, active: true }));
   const doc = await mutateTrip((trip) => ({ ...trip, stops: next.stops, hiddenSeeds: next.hiddenSeeds }));
-  return publish(doc, room, person.id);
-}
-
-export async function undoItinerary(): Promise<HubState> {
-  const { room, person } = await context();
-  const undo = await getStore().getBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY);
-  if (!undo?.active) throw new AppError("沒有上一版可以復原", 400);
-  const doc = await mutateTrip((trip) => restoreItinerary(trip, undo));
-  await replaceBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY, (current) => (current ? { ...current, active: false } : null));
   return publish(doc, room, person.id);
 }
