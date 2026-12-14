@@ -303,12 +303,25 @@ export function modelDaysToDrafts(raw: { days?: ModelDay[] | null }, dates: read
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export function isQuotaError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
+function errorBlob(error: unknown): { status: unknown; blob: string } {
+  if (!error || typeof error !== "object") return { status: undefined, blob: "" };
   const record = error as { statusCode?: unknown; status?: unknown; message?: unknown; responseBody?: unknown; data?: unknown };
-  const status = record.statusCode ?? record.status;
   const data = typeof record.data === "string" ? record.data : JSON.stringify(record.data ?? "");
-  const blob = `${String(record.message ?? "")} ${String(record.responseBody ?? "")} ${data}`;
+  return {
+    status: record.statusCode ?? record.status,
+    blob: `${String(record.message ?? "")} ${String(record.responseBody ?? "")} ${data}`,
+  };
+}
+
+/** A free-tier team was asked for a model that needs purchased credits. */
+export function isModelDenied(error: unknown): boolean {
+  const { status, blob } = errorBlob(error);
+  return status === 403 && /free tier|not available|not allowed|model/i.test(blob);
+}
+
+export function isQuotaError(error: unknown): boolean {
+  if (isModelDenied(error)) return false;
+  const { status, blob } = errorBlob(error);
   return status === 402 || /quota|credit|insufficient|billing|payment required|額度/i.test(blob);
 }
 

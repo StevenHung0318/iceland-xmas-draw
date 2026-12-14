@@ -8,13 +8,14 @@ export function Modal({
   children,
   onClose,
   testId,
-  sheet = false,
+  centered = false,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   testId?: string;
-  sheet?: boolean;
+  /** Content-sized dialog in the middle of the screen. Other dialogs stay bottom sheets. */
+  centered?: boolean;
 }) {
   const [mounted, setMounted] = useState(false);
 
@@ -30,13 +31,13 @@ export function Modal({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="modal-scrim" role="presentation" onClick={onClose}>
+    <div className={centered ? "modal-scrim is-center" : "modal-scrim"} role="presentation" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
         data-testid={testId}
-        className={sheet ? "modal-card is-sheet" : "modal-card"}
+        className={centered ? "modal-card is-center" : "modal-card"}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-head">
@@ -45,7 +46,7 @@ export function Modal({
           </h2>
           <button type="button" className="modal-x" aria-label="關閉" onClick={onClose}>✕</button>
         </div>
-        <div className={sheet ? "sheet-body" : "mt-3 text-[15px] leading-7"}>{children}</div>
+        <div className={centered ? "mt-3 text-[15px] leading-normal" : "mt-3 text-[15px] leading-7"}>{children}</div>
       </div>
     </div>,
     document.body,

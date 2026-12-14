@@ -185,6 +185,19 @@ test("mocked model maps the pasted fixture, retries once, and hides the model fr
   assert.equal(drafts.some((day) => day.date === "2026-12-21"), true);
 });
 
+test("a free-tier model refusal retries the other model instead of the credit message", async () => {
+  const calls: string[] = [];
+  const denied = Object.assign(new Error("This model is not available on the free tier"), { statusCode: 403 });
+  const drafts = await readItineraryText("21 到羅瓦涅米", uniqueTripDates(), async (model) => {
+    calls.push(model);
+    if (model === ITINERARY_MODELS.primary) throw denied;
+    return { days: [] };
+  });
+  assert.deepEqual(calls, [ITINERARY_MODELS.primary, ITINERARY_MODELS.retry]);
+  assert.deepEqual(drafts, []);
+  assert.equal(mapItineraryFailure(denied), RETRY_MESSAGE);
+});
+
 test("quota errors do not retry and use the credit message", async () => {
   const calls: string[] = [];
   const failure = Object.assign(new Error("insufficient credits"), { statusCode: 402 });

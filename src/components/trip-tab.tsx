@@ -11,7 +11,6 @@ import { flightCountdown, flightDeck, flightDetailsOpen, initialTripDate, placeO
 import { skyKind, type PlaceForecast } from "@/lib/weather";
 import { GearPanel } from "./gear-panel";
 import { ItineraryImport } from "./itinerary-import";
-import { Modal } from "./modal";
 import { ModeSwitch } from "./mode-switch";
 import { saveHub, useHub } from "./use-hub";
 
@@ -65,15 +64,6 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
   return (
     <>
       {focus.kind === "home" && deck.mode === "done" ? null : <FlightDeck now={clock} />}
-      <ItineraryImport
-        hub={hub}
-        date={selected}
-        onHub={onHub}
-        onFresh={(dates) => {
-          setFresh(dates);
-          if (dates[0]) setPicked(dates[0]);
-        }}
-      />
       {focus.kind === "home" && deck.mode === "done" ? (
         <section className="hub-card mt-4 p-4">
           <h2 className="m-0 font-serif text-2xl text-[#13221c]">回來了</h2>
@@ -84,7 +74,7 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
         </section>
       ) : (
         <>
-          <DaySwitcher hub={hub} onHub={onHub} date={selected} today={initialTripDate(clock)} fresh={fresh} onDate={setPicked} />
+          <DaySwitcher hub={hub} onHub={onHub} date={selected} today={initialTripDate(clock)} fresh={fresh} onDate={setPicked} onFresh={(dates) => { setFresh(dates); if (dates[0]) setPicked(dates[0]); }} />
           <LiveBand date={selected} hints={hints} now={clock} />
         </>
       )}
@@ -436,7 +426,7 @@ function CountdownBlock({ now }: { now: number }) {
   );
 }
 
-function DaySwitcher({ hub, onHub, date, today, fresh, onDate }: { hub: HubState | null; onHub: (next: HubState) => void; date: string; today: string; fresh: string[]; onDate: (date: string) => void }) {
+function DaySwitcher({ hub, onHub, date, today, fresh, onDate, onFresh }: { hub: HubState | null; onHub: (next: HubState) => void; date: string; today: string; fresh: string[]; onDate: (date: string) => void; onFresh: (dates: string[]) => void }) {
   const dates = uniqueTripDates();
   const current = dates.includes(date) ? date : (dates[0] ?? date);
   const index = Math.max(0, dates.indexOf(current));
@@ -485,13 +475,13 @@ function DaySwitcher({ hub, onHub, date, today, fresh, onDate }: { hub: HubState
           if (dx < -48) go(index + 1);
         }}
       >
-        <DayCard date={current} hub={hub} onHub={onHub} today={current === today} fresh={fresh.includes(current)} />
+        <DayCard date={current} hub={hub} onHub={onHub} today={current === today} fresh={fresh.includes(current)} onFresh={onFresh} />
       </div>
     </section>
   );
 }
 
-function DayCard({ date, hub, onHub, today = false, fresh = false }: { date: string; hub: HubState | null; onHub: (next: HubState) => void; today?: boolean; fresh?: boolean }) {
+function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { date: string; hub: HubState | null; onHub: (next: HubState) => void; today?: boolean; fresh?: boolean; onFresh: (dates: string[]) => void }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("09:00");
@@ -537,7 +527,40 @@ function DayCard({ date, hub, onHub, today = false, fresh = false }: { date: str
           {formatDay(date)}
           {date === HINGE_DATE ? <span className="ml-2 text-xs font-bold text-[#8e1515]">轉場</span> : null}
         </h3>
+        <div className="flex items-center gap-2">
+        <ItineraryImport
+          hub={hub}
+          onHub={onHub}
+          onFresh={onFresh}
+          open={open}
+          onClose={() => setOpen(false)}
+          manual={(
+            <form onSubmit={(event) => void add(event)}>
+              <label className="label" htmlFor={`stop-${date}`}>行程</label>
+              <input id={`stop-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
+              <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
+              <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
+                {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+              </select>
+              <p className="label mt-2">分類</p>
+              <div className="choice-row">
+                {PLAN_CATEGORIES.map((item) => (
+                  <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>{item}</button>
+                ))}
+                <button type="button" className={category === "自訂" ? "choice is-on" : "choice"} onClick={() => setCategory("自訂")}>自訂</button>
+              </div>
+              {category === "自訂" ? (
+                <input className="field mt-2" maxLength={6} aria-label="自訂分類" placeholder="例如極光" value={customCategory} onChange={(event) => setCustomCategory(event.target.value)} required />
+              ) : null}
+              <label className="label mt-2" htmlFor={`note-${date}`}>備註或連結</label>
+              <input id={`note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
+              {error ? <p className="field-error" role="alert">{error}</p> : null}
+              <button className="btn btn-ink btn-block mt-4" type="submit" disabled={pending}>{pending ? "…" : "加入這天"}</button>
+            </form>
+          )}
+        />
         <button type="button" className="chip-btn" onClick={() => setOpen(true)}>＋ 行程</button>
+        </div>
       </div>
       {plans.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
       <ul className="mt-3 grid gap-2">
@@ -569,32 +592,6 @@ function DayCard({ date, hub, onHub, today = false, fresh = false }: { date: str
           );
         })}
       </ul>
-      {open ? (
-        <Modal title="新增行程" onClose={() => setOpen(false)} testId="stop-modal">
-          <form onSubmit={(event) => void add(event)}>
-            <label className="label" htmlFor={`stop-${date}`}>行程</label>
-            <input id={`stop-${date}`} className="field" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} required />
-            <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
-            <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
-              {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-            </select>
-            <p className="label mt-2">分類</p>
-            <div className="choice-row">
-              {PLAN_CATEGORIES.map((item) => (
-                <button key={item} type="button" className={category === item ? "choice is-on" : "choice"} onClick={() => setCategory(item)}>{item}</button>
-              ))}
-              <button type="button" className={category === "自訂" ? "choice is-on" : "choice"} onClick={() => setCategory("自訂")}>自訂</button>
-            </div>
-            {category === "自訂" ? (
-              <input className="field mt-2" maxLength={6} aria-label="自訂分類" placeholder="例如極光" value={customCategory} onChange={(event) => setCustomCategory(event.target.value)} required />
-            ) : null}
-            <label className="label mt-2" htmlFor={`note-${date}`}>備註或連結</label>
-            <input id={`note-${date}`} className="field" maxLength={80} value={note} onChange={(event) => setNote(event.target.value)} />
-            {error ? <p className="mt-2 text-sm text-[#8e1515]">{error}</p> : null}
-            <button className="btn btn-ink btn-block mt-3" type="submit" disabled={pending}>{pending ? "…" : "加入這天"}</button>
-          </form>
-        </Modal>
-      ) : null}
       {overnight ? <StayBlock date={date} lodging={lodging} onHub={onHub} /> : null}
     </article>
   );
