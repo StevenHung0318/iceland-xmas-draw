@@ -510,7 +510,7 @@ export function itineraryPrompt(text: string, dates: readonly string[], hasImage
     "不要輸出訂位編號、PIN、訂單號、電話。",
     "date 用 YYYY-MM-DD，而且必須是這些日子之一：" + dates.join(", "),
     "若日期只寫了幾號、或時間是從口語推斷（例如晚上8.15、下午5.52），把 uncertain 設為 true。明確的 24 小時制就不要標記。",
-    "time 用 24 小時 HH:MM。沒有寫到、也沒有出現在照片上的時間必須是 null。不要猜、不要補 20:00、02:30 或其他常見時刻，也不要把別的日子或其他項目的時間抄過來。不要把時間改成整點或半點。照片上看得到的時刻要照抄。",
+    "time 用 24 小時 HH:MM。沒有寫到、也沒有出現在照片上的時間必須是 null。不要猜、不要補 03:30、20:00、02:30 或其他常見時刻，也不要把別的日子或其他項目的時間抄過來。不要把時間改成整點或半點。照片上看得到的時刻要照抄，而且同一個標題只輸出一筆。",
     "stayName 與 stayAddress 沒有就 null。stayTime 只有入住那一句自己寫了時間才填，否則 null。住宿可以沒有時間。",
     "activities 是景點或活動，transport 是飛機、火車、開車、接駁。",
     text.trim() ? "原文：\n" + text.trim() : hasImages ? "沒有貼文字，請只讀照片。" : "原文：",

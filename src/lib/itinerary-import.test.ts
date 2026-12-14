@@ -237,6 +237,7 @@ test("a second parse failure keeps the friendly retry message", async () => {
   const photo = await readItineraryText("", uniqueTripDates(), async (_model, prompt) => {
     assert.match(prompt, /請只讀照片/);
     assert.match(prompt, /照片上看得到的時刻要照抄/);
+    assert.match(prompt, /同一個標題只輸出一筆/);
     return {
       days: [{
         date: "2026-12-23",
