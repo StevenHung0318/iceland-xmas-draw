@@ -501,18 +501,19 @@ export function mapItineraryFailure(error: unknown): string {
 
 export type ItineraryModel = (model: string, prompt: string) => Promise<unknown>;
 
-export function itineraryPrompt(text: string, dates: readonly string[]): string {
+export function itineraryPrompt(text: string, dates: readonly string[], hasImages = false): string {
   return [
-    "把使用者貼上的行程整理成結構化資料。只根據原文，不要發明沒寫到的活動、餐廳或住宿。",
+    hasImages
+      ? "把使用者貼上的文字和附上的照片整理成結構化資料。只根據看得到的文字或照片，不要發明沒寫到、沒拍到的活動、餐廳或住宿。"
+      : "把使用者貼上的行程整理成結構化資料。只根據原文，不要發明沒寫到的活動、餐廳或住宿。",
     "空白的日子不要輸出。像「再看看」「怎麼安排」這種還沒決定的句子，不要寫成行程。",
     "不要輸出訂位編號、PIN、訂單號、電話。",
     "date 用 YYYY-MM-DD，而且必須是這些日子之一：" + dates.join(", "),
     "若日期只寫了幾號、或時間是從口語推斷（例如晚上8.15、下午5.52），把 uncertain 設為 true。明確的 24 小時制就不要標記。",
-    "time 用 24 小時 HH:MM。沒有寫到的時間必須是 null。不要猜、不要補 20:00、02:30 或其他常見時刻，也不要把別的日子或其他項目的時間抄過來。不要把時間改成整點或半點。",
+    "time 用 24 小時 HH:MM。沒有寫到、也沒有出現在照片上的時間必須是 null。不要猜、不要補 20:00、02:30 或其他常見時刻，也不要把別的日子或其他項目的時間抄過來。不要把時間改成整點或半點。照片上看得到的時刻要照抄。",
     "stayName 與 stayAddress 沒有就 null。stayTime 只有入住那一句自己寫了時間才填，否則 null。住宿可以沒有時間。",
     "activities 是景點或活動，transport 是飛機、火車、開車、接駁。",
-    "原文：",
-    text.trim(),
+    text.trim() ? "原文：\n" + text.trim() : hasImages ? "沒有貼文字，請只讀照片。" : "原文：",
   ].join("\n");
 }
 
@@ -521,12 +522,19 @@ function acceptedDays(raw: unknown, dates: readonly string[]): ImportDayDraft[] 
   return modelDaysToDrafts(raw as { days?: ModelDay[] | null }, dates);
 }
 
-export async function readItineraryText(text: string, dates: readonly string[], call: ItineraryModel): Promise<ImportDayDraft[]> {
+export async function readItineraryText(
+  text: string,
+  dates: readonly string[],
+  call: ItineraryModel,
+  options?: { hasImages?: boolean },
+): Promise<ImportDayDraft[]> {
   const raw = text.trim();
-  if (!raw) throw new Error("請先貼上行程");
+  const hasImages = options?.hasImages === true;
+  if (!raw && !hasImages) throw new Error("請先貼上行程或上傳照片");
   if (text.length > IMPORT_MAX_CHARS) throw new Error("文字太長，請少貼一點");
-  const prompt = itineraryPrompt(raw, dates);
-  const once = async (model: string) => stripInventedTimes(raw, acceptedDays(await call(model, prompt), dates), dates);
+  const prompt = itineraryPrompt(raw, dates, hasImages);
+  const finish = (days: ImportDayDraft[]) => (hasImages ? days : stripInventedTimes(raw, days, dates));
+  const once = async (model: string) => finish(acceptedDays(await call(model, prompt), dates));
   try {
     return await once(ITINERARY_MODELS.primary);
   } catch (error) {

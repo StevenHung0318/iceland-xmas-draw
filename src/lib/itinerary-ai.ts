@@ -25,11 +25,20 @@ export const itineraryModelSchema = z.object({
   ),
 });
 
-export async function callItineraryModel(model: string, prompt: string, signal?: AbortSignal): Promise<unknown> {
+export async function callItineraryModel(
+  model: string,
+  prompt: string,
+  signal?: AbortSignal,
+  images: readonly Uint8Array[] = [],
+): Promise<unknown> {
+  const content: Array<{ type: "text"; text: string } | { type: "file"; mediaType: string; data: Uint8Array }> = [
+    { type: "text", text: prompt },
+  ];
+  for (const data of images) content.push({ type: "file", mediaType: "image/jpeg", data });
   const { output } = await generateText({
     model: gateway(model),
     output: Output.object({ schema: itineraryModelSchema }),
-    prompt,
+    messages: [{ role: "user", content }],
     maxRetries: 0,
     abortSignal: signal,
     maxOutputTokens: 4000,
@@ -38,8 +47,18 @@ export async function callItineraryModel(model: string, prompt: string, signal?:
   return output;
 }
 
-export async function draftItinerary(text: string, dates: readonly string[], signal?: AbortSignal): Promise<ImportDayDraft[]> {
-  return readItineraryText(text, dates, (model, prompt) => callItineraryModel(model, prompt, signal));
+export async function draftItinerary(
+  text: string,
+  dates: readonly string[],
+  signal?: AbortSignal,
+  images: readonly Uint8Array[] = [],
+): Promise<ImportDayDraft[]> {
+  return readItineraryText(
+    text,
+    dates,
+    (model, prompt) => callItineraryModel(model, prompt, signal, images),
+    { hasImages: images.length > 0 },
+  );
 }
 
 export { ITINERARY_MODELS, modelDaysToDrafts };

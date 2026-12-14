@@ -233,7 +233,25 @@ test("a second parse failure keeps the friendly retry message", async () => {
     () => readItineraryText("21 到羅瓦涅米", uniqueTripDates(), async () => ({ nope: true })),
     (error: Error) => error.message === RETRY_MESSAGE,
   );
-  await assert.rejects(() => readItineraryText("   ", uniqueTripDates(), async () => MODEL), /請先貼上行程/);
+  await assert.rejects(() => readItineraryText("   ", uniqueTripDates(), async () => MODEL), /請先貼上行程或上傳照片/);
+  const photo = await readItineraryText("", uniqueTripDates(), async (_model, prompt) => {
+    assert.match(prompt, /請只讀照片/);
+    assert.match(prompt, /照片上看得到的時刻要照抄/);
+    return {
+      days: [{
+        date: "2026-12-23",
+        city: "Rovaniemi",
+        stayName: "Santa Claus village",
+        stayAddress: "Virvatie 1",
+        stayTime: null,
+        activities: [{ title: "雪上摩托車", time: "14:00", note: null }],
+        transport: [],
+      }],
+    };
+  }, { hasImages: true });
+  const photoDay = photo.find((day) => day.date === "2026-12-23");
+  assert.equal(photoDay?.stops.some((stop) => stop.title === "雪上摩托車" && stop.time === "14:00"), true);
+  assert.equal(photoDay?.stops.some((stop) => stop.category === "住宿" && stop.time == null), true);
   await assert.rejects(
     () => readItineraryText("x".repeat(IMPORT_MAX_CHARS + 1), uniqueTripDates(), async () => MODEL),
     /文字太長/,
