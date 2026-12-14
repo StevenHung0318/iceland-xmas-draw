@@ -3478,8 +3478,9 @@ button.transfer-row:active {
   align-items: center;
   justify-content: center;
   width: 2.6rem;
-  margin: 2px 0 0;
-  padding: 2px 0;
+  height: 22px;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
   font-size: 11px;
   line-height: 1.3;
@@ -3488,56 +3489,63 @@ button.transfer-row:active {
 
 .review-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  padding: 5px 0;
+  min-height: 44px;
+  padding: 4px 0;
 }
 
-.review-time-col {
-  position: relative;
+.review-time,
+.review-time-spacer {
+  box-sizing: border-box;
   flex: none;
-  width: 5.4rem;
+  width: 76px;
 }
 
-.review-time-col:has(button.review-time)::after {
-  content: "▾";
-  position: absolute;
-  top: 0;
-  right: 0;
-  height: 44px;
-  color: #5c3b12;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 44px;
-  pointer-events: none;
-}
-
-.review-time-col.is-duplicate:has(button.review-time)::after,
-.review-time-col:has(.is-missing)::after {
-  color: #8e1515;
+.review-time-spacer {
+  height: 28px;
 }
 
 .review-time {
-  display: block;
-  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  height: 28px;
   margin: 0;
-  padding: 2px 14px 0 0;
-  border: 0;
-  background: transparent;
+  padding: 0 6px 0 8px;
+  border: 1px solid rgba(92, 59, 18, 0.35);
+  border-radius: 999px;
+  background: #fffaf0;
   color: #5c3b12;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  line-height: 1.3;
-  text-align: left;
+  line-height: 1;
   white-space: nowrap;
-  min-height: 44px;
   cursor: pointer;
-  appearance: none;
 }
 
-.review-time-col.is-duplicate .review-time {
+.review-time-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-chevron {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.review-time.is-missing {
   color: #8e1515;
+}
+
+.review-time.is-duplicate {
+  color: #8e1515;
+  border-color: #e7b2aa;
+  background: #fff5f3;
 }
 
 .review-pick {
@@ -3580,14 +3588,6 @@ button.transfer-row:active {
   color: #5c3b12;
 }
 
-.review-clash {
-  display: block;
-  color: #8e1515;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1.2;
-}
-
 .review-title-line {
   display: flex;
   align-items: baseline;
@@ -3600,12 +3600,6 @@ button.transfer-row:active {
   color: #8e1515;
   font-size: 11px;
   font-weight: 800;
-}
-
-.review-time.is-missing,
-.review-time-col.is-duplicate .review-time {
-  min-height: 28px;
-  color: #8e1515;
 }
 
 .review-main {

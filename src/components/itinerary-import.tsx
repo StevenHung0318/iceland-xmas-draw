@@ -268,19 +268,17 @@ export function ItineraryImport({
                     return (
                       <div key={`${day.date}-${stop.category}-${stop.title}-${index}`} className="review-row" data-needs-time={missing ? "" : undefined} data-time-clash={clash ? "" : undefined}>
                         <span className={`stop-tag review-tag is-${stop.category}`}>{stop.category}</span>
-                        <div className={clash ? "review-time-col is-duplicate" : "review-time-col"}>
-                          {stop.category === "住宿" ? (
-                            <span className="review-time">{rowTime(stop)}</span>
-                          ) : (
-                            <TimeMenu
-                              title={stop.title}
-                              value={stop.time}
-                              missing={missing}
-                              onChange={(time) => patchStop(day.date, index, { time })}
-                            />
-                          )}
-                          {clash ? <span className="review-clash">時間重複</span> : null}
-                        </div>
+                        {stop.category === "住宿" ? (
+                          <span className="review-time-spacer" aria-hidden="true" />
+                        ) : (
+                          <TimeMenu
+                            title={stop.title}
+                            value={stop.time}
+                            missing={missing}
+                            duplicate={clash}
+                            onChange={(time) => patchStop(day.date, index, { time })}
+                          />
+                        )}
                         <button type="button" className="review-main" onClick={() => setEditingItem({ date: day.date, index })}>
                           <span className="review-title-line">
                             {stop.fresh ? <span className="review-new">新</span> : null}
@@ -354,7 +352,7 @@ export function ItineraryImport({
   );
 }
 
-function TimeMenu({ title, value, missing, onChange }: { title: string; value: string | null; missing: boolean; onChange: (time: string | null) => void }) {
+function TimeMenu({ title, value, missing, duplicate, onChange }: { title: string; value: string | null; missing: boolean; duplicate: boolean; onChange: (time: string | null) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -372,8 +370,9 @@ function TimeMenu({ title, value, missing, onChange }: { title: string; value: s
   const label = !value ? "請選時間" : value === UNSET_TIME ? "未定" : value;
   return (
     <div className="review-pick" ref={ref}>
-      <button type="button" className={missing ? "review-time is-missing" : "review-time"} aria-label={`時間 ${title}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
-        {label}
+      <button type="button" className={["review-time", missing ? "is-missing" : "", duplicate ? "is-duplicate" : ""].filter(Boolean).join(" ")} aria-label={`時間 ${title}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+        <span className="review-time-label">{label}</span>
+        <span className="review-chevron" aria-hidden="true">▾</span>
       </button>
       {open ? (
         <ul className="review-time-menu" role="listbox" aria-label={`時間 ${title}`}>
