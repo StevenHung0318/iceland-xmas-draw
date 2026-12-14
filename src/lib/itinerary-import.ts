@@ -338,7 +338,7 @@ type ModelDay = {
 };
 
 function activityCategory(title: string): string {
-  if (/溫泉/.test(title)) return "溫泉";
+  if (/溫泉|温泉/.test(title)) return "溫泉";
   if (/吃|餐|午餐|晚餐|早餐|咖啡|餐廳/.test(title)) return "吃飯";
   return "景點";
 }
@@ -348,7 +348,7 @@ function pushItem(
   category: string,
   item: { title: string; time: string | null; note: string | null; address: string | null; uncertain: boolean },
 ) {
-  const title = tidy(item.title, 60);
+  const title = tidy(item.title.replaceAll("温泉", "溫泉"), 60);
   if (!title.text) return;
   const note = tidy(item.note, 80);
   const address = tidy(item.address, 80);

@@ -264,7 +264,7 @@ test("a second parse failure keeps the friendly retry message", async () => {
       return { days: [{ date: "2026-12-23", city: null, stayName: "Santa Claus village", stayAddress: "Virvatie 1", stayTime: null, activities: [{ title: "雪上摩托車", time: "14:00", note: null }], transport: [] }] };
     }
     if (imageIndex === 1) {
-      return { days: [{ date: "2026-12-24", city: null, stayName: null, stayAddress: null, stayTime: null, activities: [{ title: "溫泉", time: null, note: null }], transport: [] }] };
+      return { days: [{ date: "2026-12-24", city: null, stayName: null, stayAddress: null, stayTime: null, activities: [{ title: "温泉", time: null, note: null }], transport: [] }] };
     }
     return { days: [] };
   });
@@ -274,7 +274,7 @@ test("a second parse failure keeps the friendly retry message", async () => {
   const snow = both.days.find((day) => day.date === "2026-12-23");
   const spring = both.days.find((day) => day.date === "2026-12-24");
   assert.equal(snow?.stops.some((stop) => stop.title === "雪上摩托車" && stop.time === "14:00"), true);
-  assert.equal(spring?.stops.some((stop) => stop.title === "溫泉" && stop.category === "溫泉"), true);
+  assert.equal(spring?.stops.some((stop) => stop.title === "溫泉" && stop.category === "溫泉" && stop.time == null), true);
   await assert.rejects(
     () => readItineraryText("x".repeat(IMPORT_MAX_CHARS + 1), uniqueTripDates(), async () => MODEL),
     /文字太長/,
