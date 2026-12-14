@@ -237,7 +237,8 @@ export function ItineraryImport({
             </>
           ) : null}
           {phase === "review" ? (
-            <>
+            <div className="review-sheet">
+            <div className="review-scroll">
               <p className="m-0 text-sm font-extrabold text-[#13221c]" data-testid="import-summary">{importSummary(days)}</p>
               <p className="field-hint">只會改有勾選的日子。沒寫到的日子不會動。</p>
               {conflicts.length > 0 ? (
@@ -289,9 +290,9 @@ export function ItineraryImport({
                     ) : (
                       <div key={`${day.date}-${index}`} className="review-missing" data-needs-time>
                         <span className={`stop-tag is-${stop.category}`}>{stop.category}</span>
-                        <span className="min-w-0 flex-1">
+                        <span className="min-w-0">
                           <span className="block text-xs font-extrabold text-[#8e1515]">請選時間</span>
-                          <span className="block truncate font-extrabold text-[#13221c]">{stop.title}</span>
+                          <span className="review-name">{stop.title}</span>
                         </span>
                         <select aria-label="請選時間" className="field review-pick" value="" onChange={(event) => patchStop(day.date, index, { time: event.target.value || null })}>
                           <option value="">請選時間</option>
@@ -305,6 +306,7 @@ export function ItineraryImport({
               ))}
               {same.length ? <p className="field-hint">{same.map((day) => formatDay(day.date).split(" ")[0]).join("、")} 和原本一樣，不會改。</p> : null}
               {notice ? <p className="field-error" role="alert">{notice}</p> : null}
+            </div>
               <div className="review-foot">
                 {!gate.ok && gate.reason ? <p className="field-error">{gate.reason}</p> : null}
                 <div className="grid grid-cols-2 gap-2">
@@ -326,7 +328,7 @@ export function ItineraryImport({
                   </button>
                 </div>
               </div>
-            </>
+            </div>
           ) : null}
             </>
           ) : null}
