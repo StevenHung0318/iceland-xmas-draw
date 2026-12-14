@@ -11,6 +11,7 @@ import "@fontsource/noto-serif-tc/chinese-traditional-700.css";
 import "@fontsource/noto-serif-tc/latin-700.css";
 
 import { Lights, Snow } from "@/components/atmosphere";
+import { StandaloneViewport } from "@/components/standalone-viewport";
 
 import "./globals.css";
 
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-Hant">
       <body>
+        <StandaloneViewport />
         <Lights />
         <Snow />
         {children}
