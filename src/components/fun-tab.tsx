@@ -29,12 +29,6 @@ export function FunTab({ preview = false }: { preview?: boolean }) {
   if (showSurprise) tabs.push({ id: "recap", label: "結案", testId: "fun-recap", mark: previewMark });
   return (
     <main className="hub-main" data-testid="hub-fun">
-      <header className="page-head">
-        <div>
-          <h1 className="font-serif text-[1.7rem] leading-tight">互動</h1>
-        </div>
-        <span className="profile-spacer" aria-hidden="true" />
-      </header>
       <div className="filter-row mt-4" role="tablist" aria-label="互動">
         {tabs.map((item) => (
           <button key={item.id} type="button" role="tab" aria-selected={section === item.id} className={section === item.id ? "filter-pill is-on" : "filter-pill"} data-testid={item.testId} onClick={() => setSection(item.id)}>
