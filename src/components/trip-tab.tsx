@@ -495,8 +495,6 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
   const [pending, setPending] = useState(false);
   const stops = hub?.stops.filter((stop) => stop.date === date) ?? [];
   const lodging = stops.filter((stop) => stop.category === "住宿");
-  const openStays = lodging.filter((stop) => !stop.time || stop.time === UNSET_TIME);
-  const timedStays = lodging.filter((stop) => stop.time && stop.time !== UNSET_TIME);
   const plans = stops.filter((stop) => stop.category !== "住宿");
   const overnight = sleepsOvernight(date);
 
@@ -545,12 +543,14 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
         setPending(false);
         return;
       }
-      if (!isChosenTime(time)) {
+      const stay = category === "住宿";
+      if (!stay && !isChosenTime(time)) {
         setError("請選時間");
         setPending(false);
         return;
       }
-      const body = { date, title, time, note, address, category: label };
+      const sentTime = stay && time !== UNSET_TIME && isChosenTime(time) ? time : stay ? null : time;
+      const body = { date, title, time: sentTime, note, address, category: label };
       onHub(await saveHub("/api/hub/stops", editingId ? { ...body, id: editingId } : body, editingId ? "PATCH" : "POST"));
       resetForm();
       setOpen(false);
@@ -579,13 +579,19 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
             <form onSubmit={(event) => void add(event)}>
               <label className="label" htmlFor={`stop-${date}`}>行程</label>
               <input id={`stop-${date}`} className="field" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} required />
-              <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
-              <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
-                <option value="">請選時間</option>
-                <option value={UNSET_TIME}>未定</option>
-                {time && time !== UNSET_TIME && !(TIME_SLOTS as readonly string[]).includes(time) ? <option value={time}>{time}</option> : null}
-                {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-              </select>
+              {category === "住宿" ? (
+                time && time !== UNSET_TIME && isChosenTime(time) ? <p className="field-hint">入住時間 {time}</p> : null
+              ) : (
+                <>
+                  <label className="label mt-2" htmlFor={`time-${date}`}>時間</label>
+                  <select id={`time-${date}`} className="field" value={time} onChange={(event) => setTime(event.target.value)} required>
+                    <option value="">請選時間</option>
+                    <option value={UNSET_TIME}>未定</option>
+                    {time && time !== UNSET_TIME && !(TIME_SLOTS as readonly string[]).includes(time) ? <option value={time}>{time}</option> : null}
+                    {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+                  </select>
+                </>
+              )}
               <p className="label mt-2">分類</p>
               <div className="choice-row">
                 {PLAN_CATEGORIES.map((item) => (
@@ -609,8 +615,7 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
         <button type="button" className="chip-btn" onClick={() => openFresh()}>＋ 行程</button>
         </div>
       </div>
-      {openStays.length ? <StayBlock lodging={openStays} onHub={onHub} onEdit={openExisting} onAdd={() => openFresh("住宿")} /> : null}
-      {plans.length === 0 && openStays.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
+      {plans.length === 0 && lodging.length === 0 ? <p className="mt-2 text-sm font-bold text-[#4b5b53]">尚未安排</p> : null}
       <ul className="mt-3 grid gap-2">
         {plans.map((stop) => {
           const linked = noteLink(stop.note);
@@ -639,7 +644,7 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
           );
         })}
       </ul>
-      {overnight && (timedStays.length || !openStays.length) ? <StayBlock lodging={timedStays} onHub={onHub} onEdit={openExisting} onAdd={() => openFresh("住宿")} /> : null}
+      {overnight || lodging.length > 0 ? <StayBlock lodging={lodging} onHub={onHub} onEdit={openExisting} onAdd={() => openFresh("住宿")} /> : null}
     </article>
   );
 }
@@ -667,7 +672,7 @@ function StayBlock({
         return (
           <div key={stop.id} className="stay-row mt-2">
             <div className="min-w-0 flex-1">
-              <p className="stay-name">{displayTime(stop.time)} {stop.title}</p>
+              <p className="stay-name">{stop.time && stop.time !== UNSET_TIME && isChosenTime(stop.time) ? `${stop.time} ` : ""}{stop.title}</p>
               {stop.address ? <p className="stay-note">{stop.address}</p> : null}
               {linked.text ? <p className="stay-note">{linked.text}</p> : null}
             </div>

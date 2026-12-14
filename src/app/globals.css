@@ -1533,6 +1533,12 @@ textarea.field {
   height: 40px;
 }
 
+html.scroll-lock,
+body.scroll-lock {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .modal-scrim {
   position: fixed;
   inset: 0;
@@ -1541,6 +1547,8 @@ textarea.field {
   align-items: flex-end;
   justify-content: center;
   background: rgba(7, 22, 16, 0.78);
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 .modal-scrim.is-center {
@@ -1554,13 +1562,16 @@ textarea.field {
   overflow: auto;
   border-radius: 24px;
   padding: 18px;
+  overscroll-behavior: contain;
 }
 
 .modal-card.is-center:has(.review-sheet) {
   display: flex;
   flex-direction: column;
+  height: min(80vh, 720px);
+  max-height: min(80vh, 720px);
   overflow: hidden;
-  padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  padding-bottom: 0;
 }
 
 .modal-card.is-center:has(.review-sheet) > .mt-3 {
@@ -1575,6 +1586,9 @@ textarea.field {
   width: min(100%, 440px);
   max-height: min(92dvh, 820px);
   overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   border-radius: 24px 24px 0 0;
   background: linear-gradient(180deg, #fffdf8 0%, #f8f0e2 100%);
   color: #13221c;
@@ -3347,6 +3361,12 @@ button.transfer-row:active {
     padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   }
 
+  .modal-card.is-center:has(.review-sheet) {
+    height: min(80dvh, 720px);
+    max-height: min(80dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 24px));
+    padding-bottom: 0;
+  }
+
   .currency-list {
     max-height: min(240px, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 140px));
     overflow: auto;
@@ -3354,44 +3374,166 @@ button.transfer-row:active {
 }
 
 .review-day {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(19, 34, 28, 0.1);
-}
-
-.review-day.is-conflict {
-  margin-top: 12px;
-  padding: 10px 12px 4px;
-  border: 1px solid #e7c87e;
-  border-radius: 16px;
-  background: #fffaf0;
-}
-
-.review-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
   margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(19, 34, 28, 0.08);
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.review-date {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  color: #13221c;
+  font-weight: 800;
+}
+
+.review-place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-state {
+  flex: none;
+  color: #5c6b63;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.review-state.is-add { color: #14532d; }
+.review-state.is-wait { color: #8e1515; }
+
+.review-state::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 99px;
+  background: currentColor;
+  transform: translateY(-1px);
+}
+
+.review-check {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.review-before {
+  display: block;
+  margin: 2px 0 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #5c6b63;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.review-old {
+  margin: 2px 0 6px;
+  color: #5c6b63;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.review-old p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  margin: 2px 0 0;
+  padding: 2px 0;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 .review-row {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.review-time {
+  flex: none;
+  width: 4.75rem;
+  margin: 0;
+  padding: 2px 0 0;
+  border: 0;
+  background: transparent;
+  color: #5c3b12;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.review-time.is-missing {
+  height: 28px;
+  padding: 0;
+  color: #8e1515;
 }
 
 .review-main {
   display: flex;
   min-width: 0;
   flex: 1;
-  align-items: flex-start;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  min-height: 28px;
+  padding: 0;
   border: 0;
   background: transparent;
   text-align: left;
   cursor: pointer;
+}
+
+.review-title,
+.review-address {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-title {
+  font-weight: 800;
+  color: #13221c;
+}
+
+.review-address {
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b5b53;
 }
 
 .review-sheet {
@@ -3399,44 +3541,17 @@ button.transfer-row:active {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 .review-scroll {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  max-height: calc(min(80vh, 720px) - 148px);
   overflow: auto;
-  padding-bottom: 8px;
-}
-
-.review-missing {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 8px;
-  align-items: start;
-  margin: 6px 0;
-  padding: 8px;
-  border-radius: 12px;
-  background: #fff5f3;
-  box-shadow: inset 0 0 0 1px #e7b2aa;
-}
-
-.review-name {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-weight: 800;
-  line-height: 1.35;
-  color: #13221c;
-}
-
-.review-pick {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  font-size: 16px;
-  color: #8e1515;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .btn.is-blocked {
@@ -3456,11 +3571,13 @@ button.transfer-row:active {
 }
 
 .review-foot {
-  flex: none;
-  margin: 0;
-  padding: 12px 0 0;
-  background: #fffdf8;
-  border-top: 1px solid rgba(19, 34, 28, 0.08);
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  margin: 0 -18px 0;
+  padding: 10px 18px max(12px, env(safe-area-inset-bottom, 0px));
+  background: #f8f0e2;
+  border-top: 1px solid rgba(19, 34, 28, 0.1);
 }
 
 .day-pill.is-fresh {

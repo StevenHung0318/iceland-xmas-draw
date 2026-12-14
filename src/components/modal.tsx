@@ -3,6 +3,36 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+let scrollLocks = 0;
+let lockedScrollY = 0;
+
+function lockBackgroundScroll(): () => void {
+  if (scrollLocks === 0) {
+    lockedScrollY = window.scrollY;
+    document.documentElement.classList.add("scroll-lock");
+    document.body.classList.add("scroll-lock");
+    document.body.style.position = "fixed";
+    document.body.style.top = `-${lockedScrollY}px`;
+    document.body.style.left = "0";
+    document.body.style.right = "0";
+    document.body.style.width = "100%";
+  }
+  scrollLocks += 1;
+  return () => {
+    scrollLocks = Math.max(0, scrollLocks - 1);
+    if (scrollLocks > 0) return;
+    const y = lockedScrollY;
+    document.documentElement.classList.remove("scroll-lock");
+    document.body.classList.remove("scroll-lock");
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.left = "";
+    document.body.style.right = "";
+    document.body.style.width = "";
+    window.scrollTo(0, y);
+  };
+}
+
 export function Modal({
   title,
   children,
@@ -27,6 +57,8 @@ export function Modal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  useEffect(() => lockBackgroundScroll(), []);
 
   if (!mounted) return null;
 

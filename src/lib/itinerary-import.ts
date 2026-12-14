@@ -27,6 +27,40 @@ export function displayTime(time: string | null | undefined): string {
   return time;
 }
 
+/** Lodging is the night's stay. A clock is optional and never blocks apply. */
+export function needsChosenTime(stop: { category: string; title?: string; time: string | null | undefined }): boolean {
+  if (stop.category === "住宿") return false;
+  if (stop.title != null && !stop.title.trim()) return false;
+  return !isChosenTime(stop.time);
+}
+
+function stopGroup(stop: { category: string; time: string | null | undefined }): number {
+  if (stop.category === "住宿") return 2;
+  if (!isChosenTime(stop.time) || stop.time === UNSET_TIME) return 0;
+  return 1;
+}
+
+function stopClock(stop: { category: string; time: string | null | undefined }): string {
+  if (stopGroup(stop) === 1) return stop.time ?? "";
+  if (stop.category === "住宿" && stop.time && stop.time !== UNSET_TIME && isChosenTime(stop.time)) return stop.time;
+  return stop.category === "住宿" ? "99:99" : "";
+}
+
+/** 未定 and missing times first, then clocks, lodging always last. */
+export function compareDayStops(
+  a: { category: string; time: string | null | undefined },
+  b: { category: string; time: string | null | undefined },
+): number {
+  return stopGroup(a) - stopGroup(b) || stopClock(a).localeCompare(stopClock(b));
+}
+
+export function orderDayStops<T extends { category: string; time: string | null }>(stops: readonly T[]): T[] {
+  return stops
+    .map((stop, index) => ({ stop, index }))
+    .sort((a, b) => compareDayStops(a.stop, b.stop) || a.index - b.index)
+    .map((row) => row.stop);
+}
+
 export const QUOTA_MESSAGE = "AI 額度暫時用完，請稍後再試，或先手動編輯行程";
 export const RETRY_MESSAGE = "沒讀成，再按一次就好。你貼的文字還在。";
 
@@ -215,7 +249,7 @@ export function willWrite(day: ImportDayView): boolean {
 export function missingTimeCount(days: readonly ImportDayView[]): number {
   return days.reduce((total, day) => {
     if (!day.included || !willWrite(day) || day.choice === "keep") return total;
-    return total + day.stops.filter((stop) => stop.title.trim() && !isChosenTime(stop.time)).length;
+    return total + day.stops.filter((stop) => needsChosenTime(stop)).length;
   }, 0);
 }
 
@@ -243,6 +277,7 @@ type ModelDay = {
   city?: string | null;
   stayName?: string | null;
   stayAddress?: string | null;
+  stayTime?: string | null;
   uncertain?: boolean | null;
   activities?: ModelItem[] | null;
   transport?: ModelItem[] | null;
@@ -284,7 +319,7 @@ export function modelDaysToDrafts(raw: { days?: ModelDay[] | null }, dates: read
     if (day.stayName) {
       pushItem(stops, "住宿", {
         title: day.stayName,
-        time: null,
+        time: day.stayTime ?? null,
         note: null,
         address: day.stayAddress ?? null,
         uncertain: false,
@@ -320,10 +355,67 @@ export function modelDaysToDrafts(raw: { days?: ModelDay[] | null }, dates: read
       needsConfirm: false,
       stops: [...(existing?.stops ?? []), ...stops].slice(0, 12),
     };
+    next.stops = orderDayStops(next.stops);
     next.needsConfirm = next.dateUncertain || next.stops.some((stop) => stop.needsConfirm);
     byDate.set(resolved.date, next);
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const CLOCK_IN_TEXT =
+  /(?:凌晨|早上|上午|中午|下午|晚上|傍晚)\s*\d{1,2}\s*[:：.點時]\s*\d{1,2}|(?:[01]\d|2[0-3]):[0-5]\d|\d{1,2}\s*[:：.]\s*\d{1,2}/g;
+
+export function clocksInText(text: string): Set<string> {
+  const found = new Set<string>();
+  for (const match of text.matchAll(CLOCK_IN_TEXT)) {
+    const clock = readClock(match[0].replace(/\s+/g, ""));
+    if (clock.time) found.add(clock.time);
+  }
+  return found;
+}
+
+function sourceWindows(text: string, dates: readonly string[]): Map<string, string> | null {
+  const lines = text.split(/\n/);
+  const marks: { date: string; index: number }[] = [];
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+    const monthDay = trimmed.match(/^(\d{1,2})\s*[\/月.]\s*(\d{1,2})(?!\d)/);
+    const bare = trimmed.match(/^(\d{1,2})(?!\d)/);
+    const raw = monthDay ? `${monthDay[1]}/${monthDay[2]}` : bare ? bare[1] : "";
+    if (!raw) return;
+    const resolved = resolveTripDate(raw, dates);
+    if (!resolved) return;
+    marks.push({ date: resolved.date, index });
+  });
+  if (!marks.length) return null;
+  const windows = new Map<string, string>();
+  marks.forEach((mark, index) => {
+    const end = marks[index + 1]?.index ?? lines.length;
+    const slice = lines.slice(mark.index, end).join("\n");
+    windows.set(mark.date, `${windows.get(mark.date) ?? ""}\n${slice}`);
+  });
+  return windows;
+}
+
+/** Drop clocks the source never wrote. The model must not invent 20:00 or 02:30. */
+export function stripInventedTimes(source: string, drafts: readonly ImportDayDraft[], dates: readonly string[]): ImportDayDraft[] {
+  const windows = sourceWindows(source, dates);
+  return drafts.map((day) => {
+    const slice = windows ? windows.get(day.date) ?? "" : source;
+    const allowed = clocksInText(slice);
+    const stops = orderDayStops(
+      day.stops.map((stop) => {
+        if (!stop.time || stop.time === UNSET_TIME) return { ...stop, time: null };
+        if (allowed.has(stop.time)) return stop;
+        return { ...stop, time: null };
+      }),
+    );
+    return {
+      ...day,
+      stops,
+      needsConfirm: day.dateUncertain || stops.some((stop) => stop.needsConfirm),
+    };
+  });
 }
 
 function errorBlob(error: unknown): { status: unknown; blob: string } {
@@ -361,8 +453,9 @@ export function itineraryPrompt(text: string, dates: readonly string[]): string 
     "不要輸出訂位編號、PIN、訂單號、電話。",
     "date 用 YYYY-MM-DD，而且必須是這些日子之一：" + dates.join(", "),
     "若日期只寫了幾號、或時間是從口語推斷（例如晚上8.15、下午5.52），把 uncertain 設為 true。明確的 24 小時制就不要標記。",
-    "time 用 24 小時 HH:MM。沒有時間就 null。不要把時間改成整點或半點。",
-    "stayName 與 stayAddress 沒有就 null。activities 是景點或活動，transport 是飛機、火車、開車、接駁。",
+    "time 用 24 小時 HH:MM。沒有寫到的時間必須是 null。不要猜、不要補 20:00、02:30 或其他常見時刻，也不要把別的日子或其他項目的時間抄過來。不要把時間改成整點或半點。",
+    "stayName 與 stayAddress 沒有就 null。stayTime 只有入住那一句自己寫了時間才填，否則 null。住宿可以沒有時間。",
+    "activities 是景點或活動，transport 是飛機、火車、開車、接駁。",
     "原文：",
     text.trim(),
   ].join("\n");
@@ -378,7 +471,7 @@ export async function readItineraryText(text: string, dates: readonly string[], 
   if (!raw) throw new Error("請先貼上行程");
   if (text.length > IMPORT_MAX_CHARS) throw new Error("文字太長，請少貼一點");
   const prompt = itineraryPrompt(raw, dates);
-  const once = async (model: string) => acceptedDays(await call(model, prompt), dates);
+  const once = async (model: string) => stripInventedTimes(raw, acceptedDays(await call(model, prompt), dates), dates);
   try {
     return await once(ITINERARY_MODELS.primary);
   } catch (error) {
@@ -402,7 +495,9 @@ function cleanDraft(stop: ImportStopDraft): Stop | null {
     id: "",
     date: "",
     title: title.text,
-    time: stop.time === UNSET_TIME ? UNSET_TIME : readClock(stop.time).time,
+    time: category === "住宿"
+      ? (stop.time && stop.time !== UNSET_TIME ? readClock(stop.time).time : null)
+      : stop.time === UNSET_TIME ? UNSET_TIME : readClock(stop.time).time,
     note: note.text || null,
     category,
   };
@@ -424,7 +519,8 @@ export function buildImportedTrip<T extends { stops: Stop[]; hiddenSeeds?: strin
     const before = visible.filter((stop) => stop.date === raw.date).map(asDraft);
     const day = restatus({ ...raw, before });
     if (!willWrite(day)) continue;
-    const nextStops = day.stops.map(cleanDraft).filter((stop): stop is Stop => Boolean(stop));
+    const nextStops = orderDayStops(day.stops.map(cleanDraft).filter((stop): stop is Stop => Boolean(stop)));
+    if (nextStops.some((stop) => needsChosenTime(stop))) return { error: "請選時間" };
     if (day.status === "add" && nextStops.length === 0) continue;
     stops = stops.filter((stop) => stop.date !== day.date);
     if (before.length > 0) {

@@ -194,6 +194,12 @@ function requireClock(input: unknown, required: boolean): string | null {
   return input;
 }
 
+function clockFor(input: unknown, category: string): string | null {
+  if (category !== "住宿") return requireClock(input, true);
+  if (typeof input !== "string" || input === "" || input === UNSET_TIME) return null;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(input) ? input : null;
+}
+
 function requireTripDate(input: unknown): string {
   if (typeof input !== "string" || !TRIP_DATE_SET.has(input)) throw new AppError("日期不在行程裡", 400);
   return input;
@@ -296,13 +302,14 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
   const { room, person } = await context();
   const doc = await mutateTrip((trip) => {
     if (trip.stops.length >= 200) throw new AppError("行程太長了", 400);
+    const category = requireStopCategory(body.category);
     trip.stops.push({
       id: randomUUID(),
       date: requireTripDate(body.date),
       title: requireText(body.title, 1, 60, "請填名稱"),
-      time: requireClock(body.time, true),
+      time: clockFor(body.time, category),
       note: optionalText(body.note, 80, "備註請在 80 字以內"),
-      category: requireStopCategory(body.category),
+      category,
       ...stopAddress(body.address),
     });
     return trip;
@@ -321,9 +328,9 @@ export async function patchStop(body: Record<string, unknown>): Promise<HubState
     }
     if (!stop) throw new AppError("找不到這個行程", 404);
     stop.title = requireText(body.title, 1, 60, "請填名稱");
-    stop.time = requireClock(body.time, true);
-    stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     stop.category = requireStopCategory(body.category);
+    stop.time = clockFor(body.time, stop.category);
+    stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     const address = optionalText(body.address, 80, "地址請在 80 字以內");
     if (address) stop.address = address;
     else delete stop.address;

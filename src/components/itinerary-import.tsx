@@ -12,6 +12,8 @@ import {
   displayTime,
   importSummary,
   isChosenTime,
+  needsChosenTime,
+  orderDayStops,
   restatus,
   willWrite,
   type ImportDayView,
@@ -47,11 +49,11 @@ export function ItineraryImport({
   const [pending, setPending] = useState(false);
   const [toast, setToast] = useState(false);
   const [editingItem, setEditingItem] = useState<{ date: string; index: number } | null>(null);
+  const [openBefore, setOpenBefore] = useState<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | null>(null);
   const wasOpen = useRef(false);
   const nearLimit = text.length >= IMPORT_MAX_CHARS * 0.8;
   const gate = applyGate(days);
-  const conflicts = days.filter((day) => day.status === "conflict");
   const same = days.filter((day) => day.status === "same");
   const cards = days.filter((day) => day.status !== "same");
 
@@ -108,7 +110,7 @@ export function ItineraryImport({
         body: JSON.stringify({ text }),
         signal: controller.signal,
       });
-      setDays(result.days);
+      setDays(result.days.map((day) => ({ ...day, stops: orderDayStops(day.stops), before: orderDayStops(day.before) })));
       if (!result.days.length) {
         setPhase("paste");
         setNotice("沒有讀到可以排的日子。空著的日子會維持還沒排。");
@@ -132,19 +134,25 @@ export function ItineraryImport({
     setDays((current) => current.map((day) => (day.date === dateKey ? restatus(update(day)) : day)));
   }
 
+  function rewriteStop(stop: ImportStopDraft, patch: Partial<ImportStopDraft>): ImportStopDraft {
+    const next = { ...stop, ...patch };
+    if ("time" in patch) {
+      const time = patch.time ?? "";
+      next.needsConfirm = Boolean(time) && time !== UNSET_TIME && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+    }
+    return next;
+  }
+
   function patchStop(dateKey: string, index: number, patch: Partial<ImportStopDraft>) {
-    patchDay(dateKey, (day) => ({
-      ...day,
-      stops: day.stops.map((stop, stopIndex) => {
-        if (stopIndex !== index) return stop;
-        const next = { ...stop, ...patch };
-        if ("time" in patch) {
-          const time = patch.time ?? "";
-          next.needsConfirm = Boolean(time) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
-        }
-        return next;
-      }),
+    const currentDay = days.find((day) => day.date === dateKey);
+    const drafted = currentDay?.stops.map((stop, stopIndex) => (stopIndex === index ? rewriteStop(stop, patch) : stop));
+    const movedTo = drafted ? orderDayStops(drafted).indexOf(drafted[index]) : index;
+    setDays((current) => current.map((day) => {
+      if (day.date !== dateKey) return day;
+      const stops = day.stops.map((stop, stopIndex) => (stopIndex === index ? rewriteStop(stop, patch) : stop));
+      return restatus({ ...day, stops: orderDayStops(stops) });
     }));
+    if (movedTo !== index) setEditingItem((item) => (item && item.date === dateKey && item.index === index ? { date: dateKey, index: movedTo } : item));
   }
 
   async function apply() {
@@ -194,7 +202,7 @@ export function ItineraryImport({
           {showTabs ? (
             <div className="mini-tabs mb-3" role="tablist" aria-label="新增方式">
               <button type="button" role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "is-on whitespace-normal leading-tight" : "whitespace-normal leading-tight"} onClick={() => setMode("manual")}>手動新增</button>
-              <button type="button" role="tab" data-testid="import-open" aria-selected={mode === "paste"} className={mode === "paste" ? "is-on whitespace-normal leading-tight" : "whitespace-normal leading-tight"} onClick={() => setMode("paste")}>✨ 貼上文字讓 AI 整理</button>
+              <button type="button" role="tab" data-testid="import-open" aria-selected={mode === "paste"} className={mode === "paste" ? "is-on whitespace-normal leading-tight" : "whitespace-normal leading-tight"} onClick={() => setMode("paste")}>✨ AI 文字新增</button>
             </div>
           ) : null}
           {mode === "manual" ? manual : null}
@@ -241,73 +249,66 @@ export function ItineraryImport({
             <div className="review-scroll">
               <p className="m-0 text-sm font-extrabold text-[#13221c]" data-testid="import-summary">{importSummary(days)}</p>
               <p className="field-hint">只會改有勾選的日子。沒寫到的日子不會動。</p>
-              {conflicts.length > 0 ? (
-                <div className="mini-tabs mt-3" aria-label="有衝突的日子">
-                  <button type="button" onClick={() => setDays((current) => current.map((day) => (day.status === "conflict" ? { ...day, choice: "replace", included: true } : day)))}>全部用新的</button>
-                  <button type="button" onClick={() => setDays((current) => current.map((day) => (day.status === "conflict" ? { ...day, choice: "keep", included: true } : day)))}>全部保留</button>
-                </div>
-              ) : null}
-              {cards.map((day) => (
-                <article key={day.date} className={day.status === "conflict" ? "review-day is-conflict" : "review-day"} data-testid={`import-day-${day.date}`}>
-                  <label className="flex min-h-11 items-center gap-2">
-                    <input type="checkbox" className="h-5 w-5" checked={day.included} onChange={(event) => patchDay(day.date, (current) => ({ ...current, included: event.target.checked }))} />
-                    <span className="font-extrabold text-[#13221c]">{formatDay(day.date)}</span>
-                    <span className="gear-chip">{day.status === "conflict" ? "修改" : "新增"}</span>
-                    {day.needsConfirm ? <span className="text-xs font-extrabold text-[#8e1515]">請確認</span> : null}
-                  </label>
-                  {day.city ? <p className="field-hint">{day.city}</p> : null}
+              {cards.map((day) => {
+                const tone = dayTone(day);
+                const showNext = day.choice !== "keep";
+                const beforeOpen = openBefore[day.date] === true;
+                return (
+                <article key={day.date} className="review-day" data-testid={`import-day-${day.date}`}>
+                  <div className="review-head">
+                    <p className="review-date">
+                      <span className="review-place">{formatDay(day.date)}{day.city ? ` · ${day.city}` : ""}</span>
+                      <span className={`review-state ${tone.tone}`}>{tone.label}</span>
+                    </p>
+                    <input type="checkbox" className="review-check" aria-label={`寫入 ${formatDay(day.date)}`} checked={day.included} onChange={(event) => patchDay(day.date, (current) => ({ ...current, included: event.target.checked }))} />
+                  </div>
                   {day.status === "conflict" ? (
                     <>
-                      <div className="review-pair">
-                        <div>
-                          <p className="label">原本</p>
-                          <Brief stops={day.before} />
+                      <button type="button" className="review-before" aria-expanded={beforeOpen} onClick={() => setOpenBefore((current) => ({ ...current, [day.date]: !beforeOpen }))}>
+                        原本有 {day.before.length} 筆 · {beforeOpen ? "收合" : "展開"}
+                      </button>
+                      {beforeOpen ? (
+                        <div className="review-old">
+                          {orderDayStops(day.before).map((stop, index) => (
+                            <p key={`${stop.title}-${index}`}>{originalLine(stop)}</p>
+                          ))}
                         </div>
-                        <div>
-                          <p className="label">AI 整理</p>
-                          <Brief stops={day.stops} />
-                        </div>
-                      </div>
-                      <div className="mini-tabs mt-2">
+                      ) : null}
+                      <div className="mini-tabs">
                         <button type="button" className={day.choice === "replace" ? "is-on" : ""} data-testid={`import-replace-${day.date}`} onClick={() => patchDay(day.date, (current) => ({ ...current, choice: "replace", included: true }))}>用新的</button>
                         <button type="button" className={day.choice === "keep" ? "is-on" : ""} data-testid={`import-keep-${day.date}`} onClick={() => patchDay(day.date, (current) => ({ ...current, choice: "keep", included: true }))}>保留原本</button>
                       </div>
                     </>
                   ) : null}
-                  {day.choice !== "keep" ? day.stops.map((stop, index) => (
-                    isChosenTime(stop.time) ? (
-                      <div key={`${day.date}-${index}`} className="review-row">
+                  {showNext ? day.stops.map((stop, index) => {
+                    const missing = needsChosenTime(stop);
+                    return (
+                      <div key={`${day.date}-${stop.category}-${stop.title}-${index}`} className="review-row" data-needs-time={missing ? "" : undefined}>
+                        <span className={`stop-tag review-tag is-${stop.category}`}>{stop.category}</span>
+                        {missing ? (
+                          <select aria-label="請選時間" className="review-time is-missing" value="" onChange={(event) => patchStop(day.date, index, { time: event.target.value || null })}>
+                            <option value="">請選時間</option>
+                            <option value={UNSET_TIME}>未定</option>
+                            {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+                          </select>
+                        ) : (
+                          <span className="review-time">{rowTime(stop)}</span>
+                        )}
                         <button type="button" className="review-main" onClick={() => setEditingItem({ date: day.date, index })}>
-                          <span className={`stop-tag is-${stop.category}`}>{stop.category}</span>
-                          <span className="min-w-0">
-                            <span className="block text-xs font-extrabold text-[#5c3b12]">{displayTime(stop.time)}</span>
-                            <span className="block truncate font-extrabold text-[#13221c]">{stop.title}</span>
-                            {stop.address ? <span className="block truncate text-sm font-semibold text-[#4b5b53]">{stop.address}</span> : null}
-                          </span>
+                          <span className="review-title">{stop.title}</span>
+                          {stop.address ? <span className="review-address">{stop.address}</span> : null}
                         </button>
                         <button type="button" className="review-x" aria-label="拿掉" onClick={() => patchDay(day.date, (current) => ({ ...current, stops: current.stops.filter((_, stopIndex) => stopIndex !== index) }))}>✕</button>
                       </div>
-                    ) : (
-                      <div key={`${day.date}-${index}`} className="review-missing" data-needs-time>
-                        <span className={`stop-tag is-${stop.category}`}>{stop.category}</span>
-                        <span className="min-w-0">
-                          <span className="block text-xs font-extrabold text-[#8e1515]">請選時間</span>
-                          <span className="review-name">{stop.title}</span>
-                        </span>
-                        <select aria-label="請選時間" className="field review-pick" value="" onChange={(event) => patchStop(day.date, index, { time: event.target.value || null })}>
-                          <option value="">請選時間</option>
-                          <option value={UNSET_TIME}>未定</option>
-                          {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-                        </select>
-                      </div>
-                    )
-                  )) : null}
+                    );
+                  }) : null}
                 </article>
-              ))}
+                );
+              })}
               {same.length ? <p className="field-hint">{same.map((day) => formatDay(day.date).split(" ")[0]).join("、")} 和原本一樣，不會改。</p> : null}
               {notice ? <p className="field-error" role="alert">{notice}</p> : null}
             </div>
-              <div className="review-foot">
+              <div className="review-foot" data-testid="import-foot">
                 {!gate.ok && gate.reason ? <p className="field-error">{gate.reason}</p> : null}
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" className="btn btn-line" onClick={() => { setNotice(null); setPhase("paste"); }}>取消</button>
@@ -318,7 +319,7 @@ export function ItineraryImport({
                     aria-disabled={!gate.ok || pending}
                     onClick={() => {
                       if (!gate.ok) {
-                        document.querySelector("[data-needs-time]")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                        document.querySelector("[data-needs-time]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
                         return;
                       }
                       void apply();
@@ -338,13 +339,19 @@ export function ItineraryImport({
         <Modal centered title="修改這一項" onClose={() => setEditingItem(null)} testId="import-item">
           <label className="label" htmlFor="item-title">名稱</label>
           <input id="item-title" className="field" maxLength={60} value={draft.title} onChange={(event) => patchStop(editingItem.date, editingItem.index, { title: event.target.value })} />
-          <label className="label mt-3" htmlFor="item-time">時間</label>
-          <select id="item-time" className="field" value={draft.time ?? ""} onChange={(event) => patchStop(editingItem.date, editingItem.index, { time: event.target.value || null })}>
-            <option value="">請選時間</option>
-            <option value={UNSET_TIME}>未定</option>
-            {draft.time && draft.time !== UNSET_TIME && !(TIME_SLOTS as readonly string[]).includes(draft.time) ? <option value={draft.time}>{draft.time}</option> : null}
-            {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-          </select>
+          {draft.category === "住宿" ? (
+            rowTime(draft) ? <p className="field-hint">入住時間 {rowTime(draft)}</p> : null
+          ) : (
+            <>
+              <label className="label mt-3" htmlFor="item-time">時間</label>
+              <select id="item-time" className="field" value={draft.time ?? ""} onChange={(event) => patchStop(editingItem.date, editingItem.index, { time: event.target.value || null })}>
+                <option value="">請選時間</option>
+                <option value={UNSET_TIME}>未定</option>
+                {draft.time && draft.time !== UNSET_TIME && !(TIME_SLOTS as readonly string[]).includes(draft.time) ? <option value={draft.time}>{draft.time}</option> : null}
+                {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+              </select>
+            </>
+          )}
           <label className="label mt-3" htmlFor="item-address">地點或地址</label>
           <input id="item-address" className="field" maxLength={80} value={draft.address ?? ""} onChange={(event) => patchStop(editingItem.date, editingItem.index, { address: event.target.value })} />
           <label className="label mt-3" htmlFor="item-note">備註</label>
@@ -357,15 +364,22 @@ export function ItineraryImport({
   );
 }
 
-function Brief({ stops }: { stops: ImportStopDraft[] }) {
-  if (!stops.length) return <p className="field-hint">沒有項目</p>;
-  const shown = stops.slice(0, 3);
-  return (
-    <>
-      {shown.map((stop, index) => (
-        <p key={`${stop.title}-${index}`} className={isChosenTime(stop.time) ? "m-0 text-sm font-bold text-[#13221c]" : "m-0 text-sm font-extrabold text-[#8e1515]"}>{isChosenTime(stop.time) ? `${displayTime(stop.time)} · ${stop.title}` : `請選時間 · ${stop.title}`}</p>
-      ))}
-      {stops.length > 3 ? <p className="field-hint">還有 {stops.length - 3} 項</p> : null}
-    </>
-  );
+function rowTime(stop: ImportStopDraft): string {
+  if (stop.category === "住宿") {
+    if (stop.time && stop.time !== UNSET_TIME && isChosenTime(stop.time)) return stop.time;
+    return "";
+  }
+  if (!isChosenTime(stop.time)) return "";
+  return stop.time === UNSET_TIME ? "未定" : stop.time ?? "";
+}
+
+function originalLine(stop: ImportStopDraft): string {
+  const clock = stop.category === "住宿" ? rowTime(stop) : (isChosenTime(stop.time) ? displayTime(stop.time) : "請選時間");
+  return clock ? `${clock} · ${stop.title}` : stop.title;
+}
+
+function dayTone(day: ImportDayView): { label: string; tone: string } {
+  if (day.status === "conflict" && day.choice !== "replace" && day.choice !== "keep") return { label: "要選擇", tone: "is-wait" };
+  if (day.status === "conflict") return { label: "修改", tone: "is-edit" };
+  return { label: "新增", tone: "is-add" };
 }

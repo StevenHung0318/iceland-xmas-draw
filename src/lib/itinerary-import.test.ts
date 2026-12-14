@@ -15,11 +15,14 @@ import {
   diffImportDays,
   importBlockReason,
   importSummary,
+  itineraryPrompt,
   mapItineraryFailure,
   modelDaysToDrafts,
   nextImportHits,
+  orderDayStops,
   readClock,
   readItineraryText,
+  stripInventedTimes,
   resolveTripDate,
   stripItineraryPII,
   visibleStops,
@@ -56,6 +59,7 @@ const MODEL = {
       city: "羅瓦涅米",
       stayName: "Santa Claus village 公寓",
       stayAddress: "Virvatie 1, 96910 Rovaniemi, 芬蘭",
+      stayTime: null,
       uncertain: true,
       activities: [],
       transport: [{ title: "抵達羅瓦涅米", time: "晚上 8.15", note: "訂位編號 ABC123 電話 +358 40 123 4567", uncertain: true }],
@@ -65,17 +69,22 @@ const MODEL = {
       city: "羅瓦涅米",
       stayName: null,
       stayAddress: null,
+      stayTime: null,
       activities: [{ title: "附近晃", time: null, note: null }],
       transport: [],
     },
-    { date: "2026-12-28", city: null, stayName: null, stayAddress: null, activities: [], transport: [] },
-    { date: "2026-12-29", city: null, stayName: null, stayAddress: null, activities: [], transport: [] },
-    { date: "2026-12-30", city: null, stayName: null, stayAddress: null, activities: [], transport: [] },
+    { date: "2026-12-28", city: null, stayName: null, stayAddress: null,
+      stayTime: null, activities: [], transport: [] },
+    { date: "2026-12-29", city: null, stayName: null, stayAddress: null,
+      stayTime: null, activities: [], transport: [] },
+    { date: "2026-12-30", city: null, stayName: null, stayAddress: null,
+      stayTime: null, activities: [], transport: [] },
     {
       date: "2026-12-25",
       city: "羅瓦涅米",
       stayName: null,
       stayAddress: null,
+      stayTime: null,
       activities: [{ title: "退房", time: null, note: null }],
       transport: [{ title: "北極特快", time: "下午 5.52", note: null, uncertain: true }],
     },
@@ -84,6 +93,7 @@ const MODEL = {
       city: "阿克雷里",
       stayName: "G19 Boutique Apartments",
       stayAddress: "Gránufélagsgata 19, 600 Akureyri, 冰島",
+      stayTime: null,
       activities: [],
       transport: [
         { title: "搭機前往冰島", time: "15:20", note: "PIN 1357", uncertain: true },
@@ -95,6 +105,7 @@ const MODEL = {
       city: "冰島",
       stayName: "冰屋 ÖÖD Hekla Horizon",
       stayAddress: null,
+      stayTime: null,
       activities: [],
       transport: [],
     },
@@ -103,6 +114,7 @@ const MODEL = {
       city: null,
       stayName: null,
       stayAddress: null,
+      stayTime: null,
       activities: [],
       transport: [{ title: "搭機回國", time: "早上 7.40", note: null, uncertain: true }],
     },
@@ -302,6 +314,7 @@ test("the model never marks a time as unset, and apply waits until each included
       city: null,
       stayName: null,
       stayAddress: null,
+      stayTime: null,
       activities: [{ title: "附近晃", time: null, note: null }],
       transport: [],
     }],
@@ -326,6 +339,71 @@ test("the model never marks a time as unset, and apply waits until each included
   assert.equal(applyGate([{ ...day, included: false }]).reason, "勾選要寫入的日子");
   const chosen = { ...day, stops: [{ ...day.stops[0], time: UNSET_TIME }] };
   assert.equal(applyGate([chosen]).ok, true);
+});
+
+test("day 23 does not keep invented clocks, and lodging never blocks on time", () => {
+  const dates = uniqueTripDates();
+  const mapped = modelDaysToDrafts({
+    days: [{
+      date: "2026-12-23",
+      city: "羅瓦涅米",
+      stayName: "2 bedroom apartment near by Santa Claus village",
+      stayAddress: "Virvatie 1, 96910 Rovaniemi, 芬蘭",
+      stayTime: "20:00",
+      activities: [{ title: "雪上摩托車", time: "02:30", note: null }],
+      transport: [],
+    }],
+  }, dates);
+  const [day] = stripInventedTimes(FIXTURE, mapped, dates);
+  const snow = day?.stops.find((item) => item.title === "雪上摩托車");
+  const stay = day?.stops.find((item) => item.category === "住宿");
+  assert.equal(snow?.time, null);
+  assert.equal(stay?.time, null);
+  assert.equal(day?.stops.at(-1)?.category, "住宿");
+  assert.ok((day?.stops.findIndex((item) => item.title === "雪上摩托車") ?? 99) < (day?.stops.findIndex((item) => item.category === "住宿") ?? 0));
+  const view = {
+    date: "2026-12-23",
+    city: "羅瓦涅米",
+    dateUncertain: false,
+    needsConfirm: false,
+    before: [],
+    status: "add" as const,
+    included: true,
+    choice: null,
+    stops: day?.stops ?? [],
+  };
+  assert.equal(applyGate([view]).reason, "還有 1 筆沒選時間");
+  const stayOnly = { ...view, stops: view.stops.filter((item) => item.category === "住宿") };
+  assert.equal(applyGate([stayOnly]).ok, true);
+  const spoken = modelDaysToDrafts({
+    days: [{
+      date: "21",
+      city: "羅瓦涅米",
+      stayName: "Santa Claus village 公寓",
+      stayAddress: null,
+      stayTime: "20:00",
+      activities: [],
+      transport: [{ title: "抵達羅瓦涅米", time: "20:15", note: null }],
+    }],
+  }, dates);
+  const kept = stripInventedTimes(FIXTURE, spoken, dates)[0];
+  assert.equal(kept?.stops.find((item) => item.category === "交通")?.time, "20:15");
+  assert.equal(kept?.stops.find((item) => item.category === "住宿")?.time, null);
+  assert.equal(kept?.stops.at(-1)?.category, "住宿");
+  assert.match(itineraryPrompt(FIXTURE, dates), /不要猜/);
+  assert.equal(itineraryPrompt(FIXTURE, dates).includes("全部用新的"), false);
+  assert.equal(itineraryPrompt(FIXTURE, dates).includes("全部保留"), false);
+});
+
+test("a day sorts unset items first, clocks ascending, and lodging last", () => {
+  const ordered = orderDayStops([
+    { category: "住宿", title: "公寓", time: "20:00" },
+    { category: "景點", title: "雪上摩托車", time: "02:30" },
+    { category: "景點", title: "附近晃", time: UNSET_TIME },
+    { category: "交通", title: "火車", time: "17:52" },
+    { category: "景點", title: "還沒選", time: null },
+  ]);
+  assert.deepEqual(ordered.map((item) => item.title), ["附近晃", "還沒選", "雪上摩托車", "火車", "公寓"]);
 });
 
 test("rate limit is per window and imported text does not move the city skeleton", () => {

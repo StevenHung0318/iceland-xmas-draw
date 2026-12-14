@@ -5,6 +5,7 @@ import type { HubState, PublicGearItem, PublicPerson, Recap, TripDoc } from "./h
 import { toPublicNotes } from "./privacy";
 import { toPublicRoom } from "./public-room";
 import { applySettlements, canSettleTransfer, expenseShares, minCashFlow, netBalances, toTwdCents, type RateTable } from "./settlement";
+import { compareDayStops } from "./itinerary-import";
 import { EXPENSE_CATEGORIES, mergeSeededStays, parseStopCategory } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { RoomDoc } from "./types";
@@ -17,11 +18,6 @@ function ratesOf(fx: FxQuote): RateTable {
 
 export function toPerson(nickname: string, avatar: string | null): PublicPerson {
   return { nickname, initial: personInitial(nickname), color: personColor(nickname), avatar };
-}
-
-function rankTime(time: string | null | undefined): string {
-  if (!time || time === "未定") return "";
-  return time;
 }
 
 export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: FxQuote, now = Date.now(), preview = false): HubState {
@@ -115,7 +111,7 @@ export function toPublicHub(doc: TripDoc, room: RoomDoc, viewerId: string, fx: F
     people,
     stops: mergeSeededStays([...doc.stops], doc.hiddenSeeds)
       .map((stop) => ({ ...stop, category: parseStopCategory(stop.category) ?? "景點" }))
-      .sort((a, b) => a.date.localeCompare(b.date) || rankTime(a.time).localeCompare(rankTime(b.time))),
+      .sort((a, b) => a.date.localeCompare(b.date) || compareDayStops(a, b)),
     gear,
     gearSummary: { total: gear.length, ready, short: gear.length - ready, mine, consensus: gear.length - ready === 0 },
     syncedGear: mySyncedGear(doc.gear, viewerId),

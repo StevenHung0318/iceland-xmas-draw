@@ -17,6 +17,7 @@ export const itineraryModelSchema = z.object({
       city: z.string().nullable(),
       stayName: z.string().nullable(),
       stayAddress: z.string().nullable(),
+      stayTime: z.string().nullable(),
       uncertain: z.boolean().optional(),
       activities: z.array(itemSchema),
       transport: z.array(itemSchema),
