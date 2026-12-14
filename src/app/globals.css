@@ -729,7 +729,7 @@ textarea {
   width: 100%;
   max-width: 440px;
   margin: 0 auto;
-  padding: 16px 20px calc(96px + env(safe-area-inset-bottom, 0px));
+  padding: 0 20px calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
 .hub-tabbed {
@@ -1480,46 +1480,39 @@ textarea {
   clip: rect(0 0 0 0);
 }
 
-.page-head {
+.app-head {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 16px 20px 0;
+}
+
+.page-title-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 44px;
 }
 
-.profile-anchor {
-  position: absolute;
-  z-index: 5;
-  top: 16px;
-  left: 50%;
-  display: flex;
-  width: min(100%, 440px);
-  justify-content: flex-end;
-  padding-right: 20px;
-  transform: translateX(-50%);
-  pointer-events: none;
+.page-title-row h1 {
+  min-width: 0;
+  margin: 0;
 }
 
-.profile-anchor .profile-slot {
-  pointer-events: auto;
+.eyebrow.is-reserve {
+  visibility: hidden;
 }
 
 .has-tabs {
   position: relative;
 }
 
-.profile-spacer {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  margin-top: 4px;
-}
-
 .profile-slot {
   flex: none;
   width: 44px;
   height: 44px;
-  margin-top: 4px;
+  margin-top: 0;
   border: 2px solid #e7c87e;
   border-radius: 999px;
   padding: 0;

@@ -128,12 +128,10 @@ export function EventApp({ preview = false }: { preview?: boolean }) {
     <HubProvider>
       {badge}
       <div className="has-tabs">
-      <div className="profile-anchor">
-        <ProfileButton />
-      </div>
+      <PageHeader tab={tab} />
       {tab === "trip" ? <TripTab /> : null}
       {tab === "gift" ? (
-        <Shell step={step} pad={room.status === "lobby"} tabbed profile>
+        <Shell step={step} pad={room.status === "lobby"} tabbed>
           <p className="pill mt-4" data-testid="progress">
             {room.status === "revealed" ? "已揭曉" : room.status === "drawn" ? "已抽籤" : `${room.submittedCount} / 5 已完成`}
           </p>
@@ -174,29 +172,40 @@ function Gate({ children }: { children: ReactNode }) {
   );
 }
 
+function PageHeader({ tab }: { tab: HubTab }) {
+  const copy = {
+    trip: { eyebrow: "芬蘭 · 冰島", title: "旅程" },
+    gift: { eyebrow: "冰島團", title: "聖誕交換禮物" },
+    split: { eyebrow: "", title: "分帳" },
+    fun: { eyebrow: "", title: "互動" },
+  }[tab];
+  return (
+    <header className="app-head">
+      <p className={copy.eyebrow ? "eyebrow" : "eyebrow is-reserve"} aria-hidden={copy.eyebrow ? undefined : true}>
+        {copy.eyebrow || "芬蘭 · 冰島"}
+      </p>
+      <div className="page-title-row">
+        <h1 className="font-serif text-[1.7rem] leading-tight">{copy.title}</h1>
+        <ProfileButton />
+      </div>
+    </header>
+  );
+}
+
 function Shell({
   step,
   children,
   pad = false,
   tabbed = false,
-  profile = false,
 }: {
   step: number;
   children: ReactNode;
   pad?: boolean;
   tabbed?: boolean;
-  profile?: boolean;
 }) {
   const padClass = tabbed ? (pad ? "hub-tabbed pad-sticky" : "hub-tabbed") : pad ? "pb-28" : "pb-10";
   return (
-    <main className={`mx-auto w-full max-w-[440px] px-5 pt-4 ${padClass}`}>
-      <header className={profile ? "page-head" : undefined}>
-        <div>
-          <p className="text-xs tracking-[0.28em] text-[#e7c87e]">冰島團</p>
-          <h1 className="font-serif text-[1.7rem] leading-tight">聖誕交換禮物</h1>
-        </div>
-        {profile ? <span className="profile-spacer" aria-hidden="true" /> : null}
-      </header>
+    <main className={`mx-auto w-full max-w-[440px] px-5 ${padClass}`}>
       <ol className="steps mt-3" aria-label="流程">
         {STEPS.map((label, index) => (
           <li key={label} className={index === step ? "is-on" : undefined} aria-current={index === step ? "step" : undefined}>

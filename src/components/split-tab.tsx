@@ -19,12 +19,6 @@ export function SplitTab() {
   const [creating, setCreating] = useState(false);
   return (
     <main className="hub-main" data-testid="hub-split">
-      <header className="page-head">
-        <div>
-          <h1 className="font-serif text-[1.7rem] leading-tight">分帳</h1>
-        </div>
-        <span className="profile-spacer" aria-hidden="true" />
-      </header>
       {error ? <p className="mt-3 text-sm text-[#ffd0c8]" role="alert">{error}</p> : null}
       {!hub ? <p className="mt-6 text-sm text-[#e7c87e]">載入中</p> : (
         <>

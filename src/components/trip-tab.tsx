@@ -19,13 +19,6 @@ export function TripTab() {
   const [mode, setMode] = useState<"plan" | "gear">("plan");
   return (
     <main className="hub-main" data-testid="hub-trip">
-      <header className="page-head">
-        <div>
-          <p className="eyebrow">芬蘭 · 冰島</p>
-          <h1 className="font-serif text-[1.7rem] leading-tight">旅程</h1>
-        </div>
-        <span className="profile-spacer" aria-hidden="true" />
-      </header>
       <div className="mt-4">
         <ModeSwitch
           label="旅程內容"
