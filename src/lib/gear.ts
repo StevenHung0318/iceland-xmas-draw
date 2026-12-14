@@ -227,10 +227,9 @@ export function parseQtyDraft(text: string, min = 1, max = 9999): number | null 
   return value;
 }
 
-/** Compact claim control: claim, show my count, or undo a single-item claim. */
-export function claimActionLabel(mineQty: number | null, targetQty: number): string {
-  if (mineQty === null || mineQty <= 0) return "我來帶";
-  if (mineQty === 1 && targetQty === 1) return "取消";
+/** Compact claim control. A single-item claim still clears on tap; the label stays a count. */
+export function claimActionLabel(mineQty: number | null, _targetQty: number): string {
+  if (mineQty === null || mineQty <= 0) return "＋ 我帶";
   return `我帶 ${mineQty}`;
 }
 
