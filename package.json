@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/derangement.test.ts src/lib/public-room.test.ts src/lib/keys.test.ts src/lib/settlement.test.ts src/lib/privacy.test.ts src/lib/gear.test.ts src/lib/trip-phase.test.ts src/lib/live.test.ts src/lib/avatar.test.ts src/lib/photos.test.ts src/lib/wheel.test.ts src/lib/draw.test.ts src/lib/weather.test.ts src/lib/format.test.ts src/lib/preview-seed.test.ts src/lib/standalone-gap.test.ts src/lib/itinerary-import.test.ts",
+    "test": "tsx --test src/lib/derangement.test.ts src/lib/public-room.test.ts src/lib/keys.test.ts src/lib/settlement.test.ts src/lib/privacy.test.ts src/lib/gear.test.ts src/lib/trip-phase.test.ts src/lib/live.test.ts src/lib/avatar.test.ts src/lib/photos.test.ts src/lib/wheel.test.ts src/lib/draw.test.ts src/lib/weather.test.ts src/lib/format.test.ts src/lib/preview-seed.test.ts src/lib/standalone-gap.test.ts src/lib/itinerary-import.test.ts src/lib/import-images.test.ts src/lib/app-refresh.test.ts",
     "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {

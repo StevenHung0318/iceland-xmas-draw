@@ -10,6 +10,7 @@ import "@fontsource/noto-serif-tc/chinese-traditional-600.css";
 import "@fontsource/noto-serif-tc/chinese-traditional-700.css";
 import "@fontsource/noto-serif-tc/latin-700.css";
 
+import { AppRefresh } from "@/components/app-refresh";
 import { Lights, Snow } from "@/components/atmosphere";
 import { StandaloneViewport } from "@/components/standalone-viewport";
 
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="zh-Hant">
       <body>
         <StandaloneViewport />
+        <AppRefresh />
         <Lights />
         <Snow />
         {children}

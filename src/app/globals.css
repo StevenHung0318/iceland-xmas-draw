@@ -3736,3 +3736,140 @@ button.transfer-row:active {
   font-weight: 800;
   cursor: pointer;
 }
+
+.import-upload {
+  margin-top: 10px;
+}
+
+.import-photos {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.import-thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid rgba(92, 59, 18, 0.28);
+  border-radius: 12px;
+  background: #fffaf0;
+}
+
+.import-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.import-thumb button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 36, 28, 0.82);
+  color: #fffaf0;
+  font-size: 12px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.top-progress {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 90;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.top-progress::before {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: #e7c87e;
+  animation: top-progress 0.9s ease-in-out infinite;
+}
+
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background: #0f241c;
+}
+
+.boot-lockup {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+
+.boot-logo-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+}
+
+.boot-logo {
+  width: 96px;
+  height: 96px;
+  border-radius: 22px;
+  object-fit: cover;
+  animation: boot-pulse 1s ease-in-out infinite;
+}
+
+.boot-orbit {
+  position: absolute;
+  inset: -10px;
+  border: 1.5px solid transparent;
+  border-top-color: #e7c87e;
+  border-radius: 50%;
+  animation: boot-orbit 1s linear infinite;
+}
+
+.boot-word {
+  margin: 0;
+  color: #f7f1e4;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 18px rgba(231, 200, 126, 0.4);
+}
+
+@keyframes top-progress {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(280%); }
+}
+
+@keyframes boot-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+@keyframes boot-orbit {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-progress::before,
+  .boot-logo,
+  .boot-orbit {
+    animation: none;
+  }
+
+  .top-progress::before {
+    width: 100%;
+  }
+}

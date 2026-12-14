@@ -7,6 +7,7 @@ import { collectMemoryPhotos } from "./photos";
 import { readEventPid } from "./event-session";
 import { ensureEvent } from "./event";
 import { AppError } from "./errors";
+import { imageBytes, readImportImages } from "./import-images";
 import { getLiveFx } from "./fx";
 import {
   applyGearEdit,
@@ -651,25 +652,35 @@ async function chargeImport(participantId: string): Promise<void> {
   });
 }
 
-export async function previewItinerary(body: Record<string, unknown>, signal?: AbortSignal): Promise<{ days: ReturnType<typeof diffImportDays> }> {
+export async function previewItinerary(body: Record<string, unknown>, signal?: AbortSignal): Promise<{ days: ReturnType<typeof diffImportDays>; missed: number[] }> {
   const { person } = await context();
   const text = typeof body.text === "string" ? body.text : "";
-  if (!text.trim()) throw new AppError("請先貼上行程", 400);
+  let images: string[] = [];
+  try {
+    images = readImportImages(body.images);
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "照片無法使用", 400);
+  }
+  if (!text.trim() && images.length === 0) throw new AppError("請先貼上行程或上傳照片", 400);
   if (text.length > 8000) throw new AppError("文字太長，請少貼一點", 400);
+  const pixels = images.map(imageBytes);
   await chargeImport(person.id);
   let drafts;
+  let missed: number[] = [];
   try {
     const { draftItinerary } = await import("./itinerary-ai");
-    drafts = await draftItinerary(text, uniqueTripDates(), signal);
+    const read = await draftItinerary(text, uniqueTripDates(), signal, pixels);
+    drafts = read.days;
+    missed = read.missed;
   } catch (error) {
     if (signal?.aborted) throw new AppError("已取消", 400);
     const known = error instanceof Error ? error.message : "";
-    const message = known === QUOTA_MESSAGE || known === RETRY_MESSAGE || known === "文字太長，請少貼一點" || known === "請先貼上行程"
+    const message = known === QUOTA_MESSAGE || known === RETRY_MESSAGE || known === "文字太長，請少貼一點" || known === "請先貼上行程或上傳照片"
       ? known
       : isQuotaError(error) ? QUOTA_MESSAGE : RETRY_MESSAGE;
     throw new AppError(message, message === QUOTA_MESSAGE ? 402 : 502);
   }
-  return { days: diffImportDays(visibleStops(await readTrip()), drafts) };
+  return { days: diffImportDays(visibleStops(await readTrip()), drafts), missed };
 }
 
 export async function applyItinerary(body: Record<string, unknown>): Promise<HubState> {
