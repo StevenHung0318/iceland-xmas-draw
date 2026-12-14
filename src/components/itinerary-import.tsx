@@ -269,14 +269,15 @@ export function ItineraryImport({
                       <div key={`${day.date}-${stop.category}-${stop.title}-${index}`} className="review-row" data-needs-time={missing ? "" : undefined} data-time-clash={clash ? "" : undefined}>
                         <span className={`stop-tag review-tag is-${stop.category}`}>{stop.category}</span>
                         <div className={clash ? "review-time-col is-duplicate" : "review-time-col"}>
-                          {missing ? (
-                            <select aria-label="請選時間" className="review-time is-missing" value="" onChange={(event) => patchStop(day.date, index, { time: event.target.value || null })}>
-                              <option value="">請選時間</option>
-                              <option value={UNSET_TIME}>未定</option>
-                              {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-                            </select>
-                          ) : (
+                          {stop.category === "住宿" ? (
                             <span className="review-time">{rowTime(stop)}</span>
+                          ) : (
+                            <TimeMenu
+                              title={stop.title}
+                              value={stop.time}
+                              missing={missing}
+                              onChange={(time) => patchStop(day.date, index, { time })}
+                            />
                           )}
                           {clash ? <span className="review-clash">時間重複</span> : null}
                         </div>
@@ -350,6 +351,42 @@ export function ItineraryImport({
       ) : null}
       {toastNode && typeof document !== "undefined" ? createPortal(toastNode, document.body) : null}
     </>
+  );
+}
+
+function TimeMenu({ title, value, missing, onChange }: { title: string; value: string | null; missing: boolean; onChange: (time: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    const selected = ref.current?.querySelector("[aria-selected=true]");
+    selected?.scrollIntoView({ block: "center" });
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+  const extra = value && value !== UNSET_TIME && !(TIME_SLOTS as readonly string[]).includes(value) ? [value] : [];
+  const options = ["", UNSET_TIME, ...extra, ...TIME_SLOTS];
+  const label = !value ? "請選時間" : value === UNSET_TIME ? "未定" : value;
+  return (
+    <div className="review-pick" ref={ref}>
+      <button type="button" className={missing ? "review-time is-missing" : "review-time"} aria-label={`時間 ${title}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+        {label}
+      </button>
+      {open ? (
+        <ul className="review-time-menu" role="listbox" aria-label={`時間 ${title}`}>
+          {options.map((option) => (
+            <li key={option || "empty"}>
+              <button type="button" role="option" aria-selected={(value ?? "") === option} onClick={() => { onChange(option || null); setOpen(false); }}>
+                {option === "" ? "請選時間" : option === UNSET_TIME ? "未定" : option}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
