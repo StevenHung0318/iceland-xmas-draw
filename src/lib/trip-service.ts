@@ -24,7 +24,23 @@ import { isPreviewMode } from "./keys";
 import { renameMe } from "./service";
 import { getStore } from "./store";
 import { canSettleTransfer, isCurrency } from "./settlement";
-import { isExpenseCategory, parseStopCategory, SEEDED_STAYS, TRIP_DATE_SET } from "./trip-data";
+import {
+  IMPORT_RATE_KEY,
+  QUOTA_MESSAGE,
+  RETRY_MESSAGE,
+  DUPLICATE_TIME_MESSAGE,
+  buildImportedTrip,
+  diffImportDays,
+  hasTimeClash,
+  importBlockReason,
+  isQuotaError,
+  nextImportHits,
+  parseImportSelection,
+  UNSET_TIME,
+  visibleStops,
+  type ImportRateDoc,
+} from "./itinerary-import";
+import { isExpenseCategory, parseStopCategory, SEEDED_STAYS, TRIP_DATE_SET, uniqueTripDates } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { Participant, RoomDoc } from "./types";
 import { optionalText, requireText, sameName } from "./validate";
@@ -55,10 +71,16 @@ function normalize(doc: TripDoc): TripDoc {
     category: normalizeGearCategory(String(item.category), item.id),
     claims: item.claims ?? [],
   }));
-  loose.stops = (loose.stops ?? []).map((stop) => ({
-    ...stop,
-    category: parseStopCategory(stop.category) ?? "景點",
-  }));
+  loose.stops = (loose.stops ?? []).map((stop) => {
+    const address = typeof stop.address === "string" ? stop.address.trim() : "";
+    const next: Stop = {
+      ...stop,
+      category: parseStopCategory(stop.category) ?? "景點",
+    };
+    if (address) next.address = address;
+    else delete next.address;
+    return next;
+  });
   loose.packing ??= {};
   loose.expenses = (loose.expenses ?? []).map((expense) => ({
     ...expense,
@@ -158,14 +180,26 @@ function requireRate(input: unknown, min: number, max: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
+function stopAddress(input: unknown): { address?: string } {
+  const address = optionalText(input, 80, "地址請在 80 字以內");
+  return address ? { address } : {};
+}
+
 function requireClock(input: unknown, required: boolean): string | null {
+  if (input === UNSET_TIME) return UNSET_TIME;
   if (input == null || input === "") {
     if (required) throw new AppError("請選時間", 400);
     return null;
   }
-  const pattern = required ? /^([01]\d|2[0-3]):(00|30)$/ : /^([01]\d|2[0-3]):[0-5]\d$/;
-  if (typeof input !== "string" || !pattern.test(input)) throw new AppError(required ? "請選時間" : "時間請用 09:30", 400);
+  const pattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (typeof input !== "string" || !pattern.test(input)) throw new AppError("請選時間", 400);
   return input;
+}
+
+function clockFor(input: unknown, category: string): string | null {
+  if (category !== "住宿") return requireClock(input, true);
+  if (typeof input !== "string" || input === "" || input === UNSET_TIME) return null;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(input) ? input : null;
 }
 
 function requireTripDate(input: unknown): string {
@@ -270,13 +304,18 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
   const { room, person } = await context();
   const doc = await mutateTrip((trip) => {
     if (trip.stops.length >= 200) throw new AppError("行程太長了", 400);
+    const category = requireStopCategory(body.category);
+    const date = requireTripDate(body.date);
+    const time = clockFor(body.time, category);
+    if (hasTimeClash(visibleStops(trip), { date, category, time })) throw new AppError(DUPLICATE_TIME_MESSAGE, 400);
     trip.stops.push({
       id: randomUUID(),
-      date: requireTripDate(body.date),
+      date,
       title: requireText(body.title, 1, 60, "請填名稱"),
-      time: requireClock(body.time, body.category !== "住宿"),
+      time,
       note: optionalText(body.note, 80, "備註請在 80 字以內"),
-      category: requireStopCategory(body.category),
+      category,
+      ...stopAddress(body.address),
     });
     return trip;
   });
@@ -294,9 +333,15 @@ export async function patchStop(body: Record<string, unknown>): Promise<HubState
     }
     if (!stop) throw new AppError("找不到這個行程", 404);
     stop.title = requireText(body.title, 1, 60, "請填名稱");
-    stop.time = requireClock(body.time, body.category !== "住宿");
-    stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     stop.category = requireStopCategory(body.category);
+    stop.time = clockFor(body.time, stop.category);
+    if (hasTimeClash(visibleStops(trip), { id: stop.id, date: stop.date, category: stop.category, time: stop.time })) {
+      throw new AppError(DUPLICATE_TIME_MESSAGE, 400);
+    }
+    stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
+    const address = optionalText(body.address, 80, "地址請在 80 字以內");
+    if (address) stop.address = address;
+    else delete stop.address;
     return trip;
   });
   return publish(doc, room, person.id);
@@ -572,5 +617,76 @@ export async function postAvatar(body: Record<string, unknown>): Promise<HubStat
     trip.avatars[person.id] = body.image;
     return trip;
   });
+  return publish(doc, room, person.id);
+}
+
+async function replaceBlob<T extends { version: number }>(key: string, next: (current: T | null) => T | null): Promise<void> {
+  const store = getStore();
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const current = await store.getBlob<T>(key);
+    const created = next(current);
+    if (!created) return;
+    if (!current) {
+      created.version = 1;
+      try {
+        await store.insertBlob(key, created);
+        return;
+      } catch (error) {
+        if (error instanceof AppError && error.status === 409) continue;
+        throw error;
+      }
+    }
+    created.version = current.version + 1;
+    if (await store.replaceBlob(key, created, current.version)) return;
+  }
+  throw new AppError("剛剛有人同時操作，請再試一次", 409);
+}
+
+async function chargeImport(participantId: string): Promise<void> {
+  const now = Date.now();
+  await replaceBlob<ImportRateDoc>(IMPORT_RATE_KEY, (current) => {
+    const decision = nextImportHits(current?.hits[participantId] ?? [], now);
+    if (!decision.ok) throw new AppError("這個帳號匯入太多次了，請一小時後再試", 429);
+    return { version: current?.version ?? 1, hits: { ...(current?.hits ?? {}), [participantId]: decision.hits } };
+  });
+}
+
+export async function previewItinerary(body: Record<string, unknown>, signal?: AbortSignal): Promise<{ days: ReturnType<typeof diffImportDays> }> {
+  const { person } = await context();
+  const text = typeof body.text === "string" ? body.text : "";
+  if (!text.trim()) throw new AppError("請先貼上行程", 400);
+  if (text.length > 8000) throw new AppError("文字太長，請少貼一點", 400);
+  await chargeImport(person.id);
+  let drafts;
+  try {
+    const { draftItinerary } = await import("./itinerary-ai");
+    drafts = await draftItinerary(text, uniqueTripDates(), signal);
+  } catch (error) {
+    if (signal?.aborted) throw new AppError("已取消", 400);
+    const known = error instanceof Error ? error.message : "";
+    const message = known === QUOTA_MESSAGE || known === RETRY_MESSAGE || known === "文字太長，請少貼一點" || known === "請先貼上行程"
+      ? known
+      : isQuotaError(error) ? QUOTA_MESSAGE : RETRY_MESSAGE;
+    throw new AppError(message, message === QUOTA_MESSAGE ? 402 : 502);
+  }
+  return { days: diffImportDays(visibleStops(await readTrip()), drafts) };
+}
+
+export async function applyItinerary(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  let selected;
+  try {
+    selected = parseImportSelection(body.days);
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "請再整理一次", 400);
+  }
+  const current = await readTrip();
+  const visible = visibleStops(current);
+  const reason = importBlockReason(visible, selected);
+  if (reason) throw new AppError(reason, 400);
+  const next = buildImportedTrip(current, visible, selected, randomUUID);
+  if ("error" in next) throw new AppError(next.error, 400);
+  if (next.wrote === 0) throw new AppError("勾選要寫入的日子", 400);
+  const doc = await mutateTrip((trip) => ({ ...trip, stops: next.stops, hiddenSeeds: next.hiddenSeeds }));
   return publish(doc, room, person.id);
 }
