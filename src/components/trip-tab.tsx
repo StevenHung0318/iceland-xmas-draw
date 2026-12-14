@@ -10,6 +10,7 @@ import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES,
 import { flightCountdown, flightDeck, flightDetailsOpen, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
 import { GearPanel } from "./gear-panel";
+import { ItineraryImport } from "./itinerary-import";
 import { Modal } from "./modal";
 import { ModeSwitch } from "./mode-switch";
 import { saveHub, useHub } from "./use-hub";
@@ -40,6 +41,7 @@ export function TripTab() {
 
 function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) => void }) {
   const [now, setNow] = useState<number | null>(null);
+  const [fresh, setFresh] = useState<string[]>([]);
   useEffect(() => {
     const tick = () => setNow(Date.now());
     tick();
@@ -55,22 +57,37 @@ function Plan({ hub, onHub }: { hub: HubState | null; onHub: (next: HubState) =>
   const hints = (hub?.stops ?? []).map((stop) => ({ date: stop.date, text: `${stop.title} ${stop.note ?? ""}` }));
   const [picked, setPicked] = useState<string | null>(null);
   const selected = picked ?? initialTripDate(clock);
-  if (focus.kind === "home" && deck.mode === "done") {
-    return (
-      <section className="hub-card mt-4 p-4">
-        <h2 className="m-0 font-serif text-2xl text-[#13221c]">回來了</h2>
-        <p className="mt-2 text-sm font-semibold text-[#4b5b53]">北歐之旅圓滿完成。留言和結案在互動裡。</p>
-        <button type="button" className="btn btn-ink btn-block mt-3" onClick={() => window.dispatchEvent(new CustomEvent("hub-tab", { detail: "fun" }))}>
-          看留言與結案
-        </button>
-      </section>
-    );
-  }
+  useEffect(() => {
+    if (!fresh.length) return;
+    const id = window.setTimeout(() => setFresh([]), 6000);
+    return () => window.clearTimeout(id);
+  }, [fresh]);
   return (
     <>
-      <FlightDeck now={clock} />
-      <DaySwitcher hub={hub} onHub={onHub} date={selected} today={initialTripDate(clock)} onDate={setPicked} />
-      <LiveBand date={selected} hints={hints} now={clock} />
+      {focus.kind === "home" && deck.mode === "done" ? null : <FlightDeck now={clock} />}
+      <ItineraryImport
+        hub={hub}
+        date={selected}
+        onHub={onHub}
+        onFresh={(dates) => {
+          setFresh(dates);
+          if (dates[0]) setPicked(dates[0]);
+        }}
+      />
+      {focus.kind === "home" && deck.mode === "done" ? (
+        <section className="hub-card mt-4 p-4">
+          <h2 className="m-0 font-serif text-2xl text-[#13221c]">回來了</h2>
+          <p className="mt-2 text-sm font-semibold text-[#4b5b53]">北歐之旅圓滿完成。留言和結案在互動裡。</p>
+          <button type="button" className="btn btn-ink btn-block mt-3" onClick={() => window.dispatchEvent(new CustomEvent("hub-tab", { detail: "fun" }))}>
+            看留言與結案
+          </button>
+        </section>
+      ) : (
+        <>
+          <DaySwitcher hub={hub} onHub={onHub} date={selected} today={initialTripDate(clock)} fresh={fresh} onDate={setPicked} />
+          <LiveBand date={selected} hints={hints} now={clock} />
+        </>
+      )}
     </>
   );
 }
@@ -419,7 +436,7 @@ function CountdownBlock({ now }: { now: number }) {
   );
 }
 
-function DaySwitcher({ hub, onHub, date, today, onDate }: { hub: HubState | null; onHub: (next: HubState) => void; date: string; today: string; onDate: (date: string) => void }) {
+function DaySwitcher({ hub, onHub, date, today, fresh, onDate }: { hub: HubState | null; onHub: (next: HubState) => void; date: string; today: string; fresh: string[]; onDate: (date: string) => void }) {
   const dates = uniqueTripDates();
   const current = dates.includes(date) ? date : (dates[0] ?? date);
   const index = Math.max(0, dates.indexOf(current));
@@ -451,7 +468,7 @@ function DaySwitcher({ hub, onHub, date, today, onDate }: { hub: HubState | null
               type="button"
               role="tab"
               aria-selected={date === current}
-              className={date === current ? "day-pill is-on" : "day-pill"}
+              className={["day-pill", date === current ? "is-on" : "", fresh.includes(date) ? "is-fresh" : ""].filter(Boolean).join(" ")}
               onClick={() => onDate(date)}
             >
               {label}
@@ -468,13 +485,13 @@ function DaySwitcher({ hub, onHub, date, today, onDate }: { hub: HubState | null
           if (dx < -48) go(index + 1);
         }}
       >
-        <DayCard date={current} hub={hub} onHub={onHub} today={current === today} />
+        <DayCard date={current} hub={hub} onHub={onHub} today={current === today} fresh={fresh.includes(current)} />
       </div>
     </section>
   );
 }
 
-function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubState | null; onHub: (next: HubState) => void; today?: boolean }) {
+function DayCard({ date, hub, onHub, today = false, fresh = false }: { date: string; hub: HubState | null; onHub: (next: HubState) => void; today?: boolean; fresh?: boolean }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("09:00");
@@ -514,7 +531,7 @@ function DayCard({ date, hub, onHub, today = false }: { date: string; hub: HubSt
   }
 
   return (
-    <article className={today ? "hub-card px-4 py-4 ring-2 ring-[#e7c87e]" : "hub-card px-4 py-4"}>
+    <article className={["hub-card px-4 py-4", today ? "ring-2 ring-[#e7c87e]" : "", fresh ? "is-fresh" : ""].filter(Boolean).join(" ")} data-fresh={fresh ? "true" : undefined}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="m-0 text-lg font-bold text-[#13221c]">
           {formatDay(date)}
@@ -589,7 +606,7 @@ function StayBlock({
   onHub,
 }: {
   date: string;
-  lodging: { id: string; title: string; note: string | null }[];
+  lodging: { id: string; title: string; note: string | null; address?: string | null }[];
   onHub: (next: HubState) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -634,11 +651,12 @@ function StayBlock({
           <div key={stop.id} className="stay-row mt-2">
             <div className="min-w-0 flex-1">
               <p className="stay-name">{stop.title}</p>
+              {stop.address ? <p className="stay-note">{stop.address}</p> : null}
               {linked.text ? <p className="stay-note">{linked.text}</p> : null}
             </div>
             <div className="stop-actions">
               {linked.href ? <a className="icon-btn is-gold" href={linked.href} target="_blank" rel="noopener noreferrer" aria-label="開啟連結"><LinkIcon /></a> : null}
-              <a className="icon-btn is-gold" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stayMapsQuery(stop.id, stop.title))}`} target="_blank" rel="noopener noreferrer" aria-label="地圖"><PinIcon /></a>
+              <a className="icon-btn is-gold" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address?.trim() || stayMapsQuery(stop.id, stop.title))}`} target="_blank" rel="noopener noreferrer" aria-label="地圖"><PinIcon /></a>
               <button type="button" className="chip-btn is-gold" onClick={() => begin(stop)}>修改</button>
               <button type="button" className="icon-btn is-gold" aria-label="刪除住宿" onClick={() => void saveHub("/api/hub/stops", { id: stop.id }, "DELETE").then(onHub)}><TrashIcon /></button>
             </div>

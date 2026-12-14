@@ -8,11 +8,13 @@ export function Modal({
   children,
   onClose,
   testId,
+  sheet = false,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   testId?: string;
+  sheet?: boolean;
 }) {
   const [mounted, setMounted] = useState(false);
 
@@ -34,7 +36,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby="modal-title"
         data-testid={testId}
-        className="modal-card"
+        className={sheet ? "modal-card is-sheet" : "modal-card"}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-head">
@@ -43,7 +45,7 @@ export function Modal({
           </h2>
           <button type="button" className="modal-x" aria-label="關閉" onClick={onClose}>✕</button>
         </div>
-        <div className="mt-3 text-[15px] leading-7">{children}</div>
+        <div className={sheet ? "sheet-body" : "mt-3 text-[15px] leading-7"}>{children}</div>
       </div>
     </div>,
     document.body,

@@ -1,0 +1,469 @@
+import type { Stop } from "./hub-types";
+import { mergeSeededStays, parseStopCategory, SEEDED_STAYS, uniqueTripDates } from "./trip-data";
+
+/** One place to change the models. The browser never receives these ids. */
+export const ITINERARY_MODELS = {
+  primary: "google/gemini-2.5-flash-lite",
+  retry: "google/gemini-2.5-flash",
+} as const;
+
+export const IMPORT_MAX_CHARS = 8000;
+export const IMPORT_RATE_LIMIT = 6;
+export const IMPORT_RATE_WINDOW_MS = 60 * 60 * 1000;
+export const IMPORT_UNDO_KEY = "santa:trip:itinerary-undo";
+export const IMPORT_RATE_KEY = "santa:trip:import-rate";
+
+export const QUOTA_MESSAGE = "AI 額度暫時用完，請稍後再試，或先手動編輯行程";
+export const RETRY_MESSAGE = "沒讀成，再按一次就好。你貼的文字還在。";
+
+export type ImportStopDraft = {
+  category: string;
+  title: string;
+  time: string | null;
+  note: string | null;
+  address: string | null;
+  needsConfirm: boolean;
+};
+
+export type ImportDayDraft = {
+  date: string;
+  city: string | null;
+  dateUncertain: boolean;
+  needsConfirm: boolean;
+  stops: ImportStopDraft[];
+};
+
+export type ImportDayView = ImportDayDraft & {
+  status: "add" | "same" | "conflict";
+  included: boolean;
+  choice: "replace" | "keep" | null;
+  before: ImportStopDraft[];
+};
+
+export type ItinerarySnapshot = {
+  stops: Stop[];
+  hiddenSeeds: string[];
+};
+
+export type ItineraryUndoDoc = ItinerarySnapshot & {
+  version: number;
+  active: boolean;
+};
+
+export type ImportRateDoc = {
+  version: number;
+  hits: Record<string, number[]>;
+};
+
+type StopLike = {
+  id?: string;
+  date: string;
+  title: string;
+  time: string | null;
+  note: string | null;
+  category: string;
+  address?: string | null;
+};
+
+const LABELED_SECRET =
+  /(?:訂位編號|訂位號碼|訂單編號|訂單號|訂單|確認碼|確認號|預訂編號|電話|booking(?:\s*(?:ref|code|id))?|pnr|pin|密碼|驗證碼)\s*[:：#]?\s*[A-Za-z0-9+-]{3,}/gi;
+const PHONE = /(?:\+\d{1,3}[\s-]?)?(?:\d[\s-]?){8,14}\d/g;
+
+export function stripItineraryPII(text: string): string {
+  return text.replace(LABELED_SECRET, " ").replace(PHONE, " ").replace(/\s+/g, " ").trim();
+}
+
+export function resolveTripDate(raw: string, dates: readonly string[]): { date: string; uncertain: boolean } | null {
+  const text = raw.trim();
+  if (!text) return null;
+  if (dates.includes(text)) return { date: text, uncertain: false };
+  const iso = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (iso) {
+    const date = `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+    return dates.includes(date) ? { date, uncertain: false } : null;
+  }
+  const monthDay = text.match(/^(\d{1,2})\s*[\/月.]\s*(\d{1,2})/);
+  if (monthDay) {
+    const month = Number(monthDay[1]);
+    const day = Number(monthDay[2]);
+    const found = dates.find((date) => Number(date.slice(5, 7)) === month && Number(date.slice(8)) === day);
+    return found ? { date: found, uncertain: false } : null;
+  }
+  if (/^\d{1,2}$/.test(text)) {
+    const day = Number(text);
+    const found = dates.filter((date) => Number(date.slice(8)) === day);
+    if (found.length === 1) return { date: found[0], uncertain: true };
+  }
+  return null;
+}
+
+export function readClock(raw: string | null | undefined): { time: string | null; uncertain: boolean } {
+  if (raw == null) return { time: null, uncertain: false };
+  const text = raw.trim();
+  if (!text) return { time: null, uncertain: false };
+  const exact = text.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  if (exact) return { time: text, uncertain: false };
+  const spoken = text.match(/(凌晨|早上|上午|中午|下午|晚上|傍晚)?\s*(\d{1,2})\s*[:：.點時]\s*(\d{1,2})?/);
+  if (!spoken) return { time: null, uncertain: true };
+  let hour = Number(spoken[2]);
+  const minute = spoken[3] ? Number(spoken[3]) : 0;
+  const label = spoken[1] ?? "";
+  if (hour > 23 || minute > 59) return { time: null, uncertain: true };
+  if ((label === "下午" || label === "晚上" || label === "傍晚") && hour < 12) hour += 12;
+  if (label === "中午" && hour < 11) hour += 12;
+  if ((label === "凌晨" || label === "上午") && hour === 12) hour = 0;
+  const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  return { time, uncertain: true };
+}
+
+function tidy(value: string | null | undefined, max: number): { text: string; trimmed: boolean } {
+  const clean = stripItineraryPII(value ?? "");
+  if (!clean) return { text: "", trimmed: false };
+  if (clean.length <= max) return { text: clean, trimmed: false };
+  return { text: clean.slice(0, max).trim(), trimmed: true };
+}
+
+function asDraft(stop: StopLike): ImportStopDraft {
+  return {
+    category: stop.category,
+    title: stop.title,
+    time: stop.time,
+    note: stop.note,
+    address: stop.address ?? null,
+    needsConfirm: false,
+  };
+}
+
+function fingerprint(stops: ImportStopDraft[]): string {
+  return stops
+    .map((stop) =>
+      [stop.category, stop.title.trim(), stop.time ?? "", (stop.note ?? "").trim(), (stop.address ?? "").trim()].join("|"),
+    )
+    .sort()
+    .join("\n");
+}
+
+export function restatus(day: ImportDayView): ImportDayView {
+  const status = day.before.length === 0 ? "add" : fingerprint(day.before) === fingerprint(day.stops) ? "same" : "conflict";
+  const needsConfirm = day.dateUncertain || day.stops.some((stop) => stop.needsConfirm);
+  return {
+    ...day,
+    status,
+    needsConfirm,
+    included: status === "same" ? false : day.included,
+    choice: status === "conflict" ? day.choice : null,
+  };
+}
+
+function rank(day: ImportDayView): number {
+  if (day.status === "conflict") return 0;
+  if (day.needsConfirm) return 1;
+  if (day.status === "add") return 2;
+  return 3;
+}
+
+export function orderImportDays(days: ImportDayView[]): ImportDayView[] {
+  return [...days].sort((a, b) => rank(a) - rank(b) || a.date.localeCompare(b.date));
+}
+
+export function diffImportDays(existing: readonly StopLike[], drafts: readonly ImportDayDraft[]): ImportDayView[] {
+  return orderImportDays(
+    drafts.map((draft) => {
+      const before = existing.filter((stop) => stop.date === draft.date).map(asDraft);
+      return restatus({
+        ...draft,
+        before,
+        status: "add",
+        included: true,
+        choice: null,
+      });
+    }),
+  );
+}
+
+export function importSummary(days: readonly ImportDayView[]): string {
+  const added = days.filter((day) => day.status === "add").length;
+  const changed = days.filter((day) => day.status === "conflict").length;
+  const confirm = days.filter((day) => day.needsConfirm).length;
+  const parts: string[] = [];
+  if (added) parts.push(`新增 ${added} 天`);
+  if (changed) parts.push(`修改 ${changed} 天`);
+  if (confirm) parts.push(`需要你確認 ${confirm} 天`);
+  return parts.length ? parts.join("、") : "沒有要改的日子";
+}
+
+export function willWrite(day: ImportDayView): boolean {
+  if (!day.included || day.status === "same") return false;
+  if (day.status === "conflict") return day.choice === "replace";
+  return day.stops.some((stop) => stop.title.trim());
+}
+
+export function applyGate(days: readonly ImportDayView[]): { ok: boolean; count: number; reason: string | null } {
+  const pending = days.filter((day) => day.included && day.status === "conflict" && day.choice !== "replace" && day.choice !== "keep");
+  const count = days.filter(willWrite).length;
+  if (pending.length) return { ok: false, count, reason: `還有 ${pending.length} 天要選取代或保留` };
+  if (!count) return { ok: false, count: 0, reason: "勾選要寫入的日子" };
+  return { ok: true, count, reason: null };
+}
+
+export function importBlockReason(existing: readonly StopLike[], days: readonly ImportDayView[]): string | null {
+  const aligned = days.map((day) => {
+    const before = existing.filter((stop) => stop.date === day.date).map(asDraft);
+    return restatus({ ...day, before });
+  });
+  return applyGate(aligned).reason;
+}
+
+type ModelItem = { title?: string | null; time?: string | null; note?: string | null; uncertain?: boolean | null };
+type ModelDay = {
+  date?: string | null;
+  city?: string | null;
+  stayName?: string | null;
+  stayAddress?: string | null;
+  uncertain?: boolean | null;
+  activities?: ModelItem[] | null;
+  transport?: ModelItem[] | null;
+};
+
+function activityCategory(title: string): string {
+  if (/溫泉/.test(title)) return "溫泉";
+  if (/吃|餐|午餐|晚餐|早餐|咖啡|餐廳/.test(title)) return "吃飯";
+  return "景點";
+}
+
+function pushItem(
+  bucket: ImportStopDraft[],
+  category: string,
+  item: { title: string; time: string | null; note: string | null; address: string | null; uncertain: boolean },
+) {
+  const title = tidy(item.title, 60);
+  if (!title.text) return;
+  const note = tidy(item.note, 80);
+  const address = tidy(item.address, 80);
+  const clock = category === "住宿" ? { time: null, uncertain: false } : readClock(item.time);
+  const parsed = parseStopCategory(category) ?? "景點";
+  bucket.push({
+    category: parsed,
+    title: title.text,
+    time: clock.time,
+    note: note.text || null,
+    address: address.text || null,
+    needsConfirm: item.uncertain || clock.uncertain || title.trimmed || note.trimmed || address.trimmed,
+  });
+}
+
+export function modelDaysToDrafts(raw: { days?: ModelDay[] | null }, dates: readonly string[]): ImportDayDraft[] {
+  const byDate = new Map<string, ImportDayDraft>();
+  for (const day of raw.days ?? []) {
+    const resolved = resolveTripDate(String(day.date ?? ""), dates);
+    if (!resolved) continue;
+    const stops: ImportStopDraft[] = [];
+    if (day.stayName) {
+      pushItem(stops, "住宿", {
+        title: day.stayName,
+        time: null,
+        note: null,
+        address: day.stayAddress ?? null,
+        uncertain: false,
+      });
+    }
+    for (const item of day.activities ?? []) {
+      const title = item.title ?? "";
+      pushItem(stops, activityCategory(title), {
+        title,
+        time: item.time ?? null,
+        note: item.note ?? null,
+        address: null,
+        uncertain: item.uncertain === true,
+      });
+    }
+    for (const item of day.transport ?? []) {
+      pushItem(stops, "交通", {
+        title: item.title ?? "",
+        time: item.time ?? null,
+        note: item.note ?? null,
+        address: null,
+        uncertain: item.uncertain === true,
+      });
+    }
+    if (!stops.length) continue;
+    const city = tidy(day.city, 40);
+    const dateUncertain = resolved.uncertain || day.uncertain === true;
+    const existing = byDate.get(resolved.date);
+    const next: ImportDayDraft = {
+      date: resolved.date,
+      city: city.text || existing?.city || null,
+      dateUncertain: dateUncertain || existing?.dateUncertain || false,
+      needsConfirm: false,
+      stops: [...(existing?.stops ?? []), ...stops].slice(0, 12),
+    };
+    next.needsConfirm = next.dateUncertain || next.stops.some((stop) => stop.needsConfirm);
+    byDate.set(resolved.date, next);
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function isQuotaError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { statusCode?: unknown; status?: unknown; message?: unknown; responseBody?: unknown; data?: unknown };
+  const status = record.statusCode ?? record.status;
+  const data = typeof record.data === "string" ? record.data : JSON.stringify(record.data ?? "");
+  const blob = `${String(record.message ?? "")} ${String(record.responseBody ?? "")} ${data}`;
+  return status === 402 || /quota|credit|insufficient|billing|payment required|額度/i.test(blob);
+}
+
+export function mapItineraryFailure(error: unknown): string {
+  return isQuotaError(error) ? QUOTA_MESSAGE : RETRY_MESSAGE;
+}
+
+export type ItineraryModel = (model: string, prompt: string) => Promise<unknown>;
+
+export function itineraryPrompt(text: string, dates: readonly string[]): string {
+  return [
+    "把使用者貼上的行程整理成結構化資料。只根據原文，不要發明沒寫到的活動、餐廳或住宿。",
+    "空白的日子不要輸出。像「再看看」「怎麼安排」這種還沒決定的句子，不要寫成行程。",
+    "不要輸出訂位編號、PIN、訂單號、電話。",
+    "date 用 YYYY-MM-DD，而且必須是這些日子之一：" + dates.join(", "),
+    "若日期只寫了幾號、或時間是從口語推斷（例如晚上8.15、下午5.52），把 uncertain 設為 true。明確的 24 小時制就不要標記。",
+    "time 用 24 小時 HH:MM。沒有時間就 null。不要把時間改成整點或半點。",
+    "stayName 與 stayAddress 沒有就 null。activities 是景點或活動，transport 是飛機、火車、開車、接駁。",
+    "原文：",
+    text.trim(),
+  ].join("\n");
+}
+
+function acceptedDays(raw: unknown, dates: readonly string[]): ImportDayDraft[] {
+  if (!raw || typeof raw !== "object" || !Array.isArray((raw as { days?: unknown }).days)) throw new Error("parse");
+  return modelDaysToDrafts(raw as { days?: ModelDay[] | null }, dates);
+}
+
+export async function readItineraryText(text: string, dates: readonly string[], call: ItineraryModel): Promise<ImportDayDraft[]> {
+  const raw = text.trim();
+  if (!raw) throw new Error("請先貼上行程");
+  if (text.length > IMPORT_MAX_CHARS) throw new Error("文字太長，請少貼一點");
+  const prompt = itineraryPrompt(raw, dates);
+  const once = async (model: string) => acceptedDays(await call(model, prompt), dates);
+  try {
+    return await once(ITINERARY_MODELS.primary);
+  } catch (error) {
+    if (isQuotaError(error)) throw new Error(QUOTA_MESSAGE);
+    try {
+      return await once(ITINERARY_MODELS.retry);
+    } catch (retryError) {
+      if (isQuotaError(retryError)) throw new Error(QUOTA_MESSAGE);
+      throw new Error(RETRY_MESSAGE);
+    }
+  }
+}
+
+function cleanDraft(stop: ImportStopDraft): Stop | null {
+  const title = tidy(stop.title, 60);
+  if (!title.text) return null;
+  const category = parseStopCategory(stop.category) ?? "景點";
+  const note = tidy(stop.note, 80);
+  const address = tidy(stop.address, 80);
+  const next: Stop = {
+    id: "",
+    date: "",
+    title: title.text,
+    time: category === "住宿" ? null : readClock(stop.time).time,
+    note: note.text || null,
+    category,
+  };
+  if (address.text) next.address = address.text;
+  return next;
+}
+
+export function buildImportedTrip<T extends { stops: Stop[]; hiddenSeeds?: string[] }>(
+  doc: T,
+  visible: readonly StopLike[],
+  days: readonly ImportDayView[],
+  newId: () => string,
+): { stops: Stop[]; hiddenSeeds: string[]; wrote: number } | { error: string } {
+  let stops = doc.stops.map((stop) => ({ ...stop }));
+  const hidden = new Set(doc.hiddenSeeds ?? []);
+  let wrote = 0;
+  for (const raw of days) {
+    if (!uniqueTripDates().includes(raw.date)) continue;
+    const before = visible.filter((stop) => stop.date === raw.date).map(asDraft);
+    const day = restatus({ ...raw, before });
+    if (!willWrite(day)) continue;
+    const nextStops = day.stops.map(cleanDraft).filter((stop): stop is Stop => Boolean(stop));
+    if (day.status === "add" && nextStops.length === 0) continue;
+    stops = stops.filter((stop) => stop.date !== day.date);
+    if (before.length > 0) {
+      for (const seed of SEEDED_STAYS) {
+        if (seed.date === day.date) hidden.add(seed.id);
+      }
+    }
+    for (const stop of nextStops) {
+      stops.push({ ...stop, id: newId(), date: day.date });
+    }
+    wrote += 1;
+    if (stops.length > 200) return { error: "行程太長了" };
+  }
+  return { stops, hiddenSeeds: [...hidden], wrote };
+}
+
+export function snapshotItinerary(doc: { stops: Stop[]; hiddenSeeds?: string[] }): ItinerarySnapshot {
+  return {
+    stops: doc.stops.map((stop) => ({ ...stop })),
+    hiddenSeeds: [...(doc.hiddenSeeds ?? [])],
+  };
+}
+
+export function restoreItinerary<T extends { stops: Stop[]; hiddenSeeds?: string[] }>(doc: T, snapshot: ItinerarySnapshot): T {
+  return {
+    ...doc,
+    stops: snapshot.stops.map((stop) => ({ ...stop })),
+    hiddenSeeds: [...snapshot.hiddenSeeds],
+  };
+}
+
+export function nextImportHits(hits: readonly number[], now: number): { ok: boolean; hits: number[] } {
+  const fresh = hits.filter((stamp) => now - stamp < IMPORT_RATE_WINDOW_MS).slice(-IMPORT_RATE_LIMIT);
+  if (fresh.length >= IMPORT_RATE_LIMIT) return { ok: false, hits: fresh };
+  return { ok: true, hits: [...fresh, now] };
+}
+
+export function visibleStops(doc: { stops: Stop[]; hiddenSeeds?: string[] }): Stop[] {
+  return mergeSeededStays(doc.stops.map((stop) => ({ ...stop })), doc.hiddenSeeds);
+}
+
+function parseStopDraft(input: unknown): ImportStopDraft | null {
+  if (!input || typeof input !== "object") return null;
+  const row = input as Record<string, unknown>;
+  const title = typeof row.title === "string" ? row.title : "";
+  if (!title.trim()) return null;
+  return {
+    category: typeof row.category === "string" ? row.category : "景點",
+    title,
+    time: typeof row.time === "string" && row.time.trim() ? row.time : null,
+    note: typeof row.note === "string" ? row.note : null,
+    address: typeof row.address === "string" ? row.address : null,
+    needsConfirm: row.needsConfirm === true,
+  };
+}
+
+export function parseImportSelection(input: unknown): ImportDayView[] {
+  if (!Array.isArray(input)) throw new Error("請再整理一次");
+  const days: ImportDayView[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const resolved = typeof row.date === "string" ? resolveTripDate(row.date, uniqueTripDates()) : null;
+    if (!resolved) continue;
+    days.push({
+      date: resolved.date,
+      city: typeof row.city === "string" ? row.city : null,
+      dateUncertain: row.dateUncertain === true || resolved.uncertain,
+      needsConfirm: row.needsConfirm === true,
+      stops: Array.isArray(row.stops) ? row.stops.map(parseStopDraft).filter((stop): stop is ImportStopDraft => Boolean(stop)) : [],
+      before: [],
+      status: "add",
+      included: row.included !== false,
+      choice: row.choice === "replace" || row.choice === "keep" ? row.choice : null,
+    });
+  }
+  return days;
+}

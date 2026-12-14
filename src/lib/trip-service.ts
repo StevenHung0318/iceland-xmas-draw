@@ -24,7 +24,24 @@ import { isPreviewMode } from "./keys";
 import { renameMe } from "./service";
 import { getStore } from "./store";
 import { canSettleTransfer, isCurrency } from "./settlement";
-import { isExpenseCategory, parseStopCategory, SEEDED_STAYS, TRIP_DATE_SET } from "./trip-data";
+import {
+  IMPORT_RATE_KEY,
+  IMPORT_UNDO_KEY,
+  QUOTA_MESSAGE,
+  RETRY_MESSAGE,
+  buildImportedTrip,
+  diffImportDays,
+  importBlockReason,
+  isQuotaError,
+  nextImportHits,
+  parseImportSelection,
+  restoreItinerary,
+  snapshotItinerary,
+  visibleStops,
+  type ImportRateDoc,
+  type ItineraryUndoDoc,
+} from "./itinerary-import";
+import { isExpenseCategory, parseStopCategory, SEEDED_STAYS, TRIP_DATE_SET, uniqueTripDates } from "./trip-data";
 import { surpriseOpen } from "./trip-phase";
 import type { Participant, RoomDoc } from "./types";
 import { optionalText, requireText, sameName } from "./validate";
@@ -55,10 +72,16 @@ function normalize(doc: TripDoc): TripDoc {
     category: normalizeGearCategory(String(item.category), item.id),
     claims: item.claims ?? [],
   }));
-  loose.stops = (loose.stops ?? []).map((stop) => ({
-    ...stop,
-    category: parseStopCategory(stop.category) ?? "景點",
-  }));
+  loose.stops = (loose.stops ?? []).map((stop) => {
+    const address = typeof stop.address === "string" ? stop.address.trim() : "";
+    const next: Stop = {
+      ...stop,
+      category: parseStopCategory(stop.category) ?? "景點",
+    };
+    if (address) next.address = address;
+    else delete next.address;
+    return next;
+  });
   loose.packing ??= {};
   loose.expenses = (loose.expenses ?? []).map((expense) => ({
     ...expense,
@@ -126,7 +149,9 @@ async function resolveFx(doc: TripDoc): Promise<FxQuote> {
 }
 
 async function publish(doc: TripDoc, room: RoomDoc, viewerId: string): Promise<HubState> {
-  return toPublicHub(normalize(doc), room, viewerId, await resolveFx(doc), Date.now(), isPreviewMode());
+  const hub = toPublicHub(normalize(doc), room, viewerId, await resolveFx(doc), Date.now(), isPreviewMode());
+  const undo = await getStore().getBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY);
+  return { ...hub, itineraryUndo: Boolean(undo?.active) };
 }
 
 function requireInt(input: unknown, min: number, max: number, message: string): number {
@@ -572,5 +597,87 @@ export async function postAvatar(body: Record<string, unknown>): Promise<HubStat
     trip.avatars[person.id] = body.image;
     return trip;
   });
+  return publish(doc, room, person.id);
+}
+
+async function replaceBlob<T extends { version: number }>(key: string, next: (current: T | null) => T | null): Promise<void> {
+  const store = getStore();
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const current = await store.getBlob<T>(key);
+    const created = next(current);
+    if (!created) return;
+    if (!current) {
+      created.version = 1;
+      try {
+        await store.insertBlob(key, created);
+        return;
+      } catch (error) {
+        if (error instanceof AppError && error.status === 409) continue;
+        throw error;
+      }
+    }
+    created.version = current.version + 1;
+    if (await store.replaceBlob(key, created, current.version)) return;
+  }
+  throw new AppError("剛剛有人同時操作，請再試一次", 409);
+}
+
+async function chargeImport(participantId: string): Promise<void> {
+  const now = Date.now();
+  await replaceBlob<ImportRateDoc>(IMPORT_RATE_KEY, (current) => {
+    const decision = nextImportHits(current?.hits[participantId] ?? [], now);
+    if (!decision.ok) throw new AppError("這個帳號匯入太多次了，請一小時後再試", 429);
+    return { version: current?.version ?? 1, hits: { ...(current?.hits ?? {}), [participantId]: decision.hits } };
+  });
+}
+
+export async function previewItinerary(body: Record<string, unknown>, signal?: AbortSignal): Promise<{ days: ReturnType<typeof diffImportDays> }> {
+  const { person } = await context();
+  const text = typeof body.text === "string" ? body.text : "";
+  if (!text.trim()) throw new AppError("請先貼上行程", 400);
+  if (text.length > 8000) throw new AppError("文字太長，請少貼一點", 400);
+  await chargeImport(person.id);
+  let drafts;
+  try {
+    const { draftItinerary } = await import("./itinerary-ai");
+    drafts = await draftItinerary(text, uniqueTripDates(), signal);
+  } catch (error) {
+    if (signal?.aborted) throw new AppError("已取消", 400);
+    const known = error instanceof Error ? error.message : "";
+    const message = known === QUOTA_MESSAGE || known === RETRY_MESSAGE || known === "文字太長，請少貼一點" || known === "請先貼上行程"
+      ? known
+      : isQuotaError(error) ? QUOTA_MESSAGE : RETRY_MESSAGE;
+    throw new AppError(message, message === QUOTA_MESSAGE ? 402 : 502);
+  }
+  return { days: diffImportDays(visibleStops(await readTrip()), drafts) };
+}
+
+export async function applyItinerary(body: Record<string, unknown>): Promise<HubState> {
+  const { room, person } = await context();
+  let selected;
+  try {
+    selected = parseImportSelection(body.days);
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "請再整理一次", 400);
+  }
+  const current = await readTrip();
+  const visible = visibleStops(current);
+  const reason = importBlockReason(visible, selected);
+  if (reason) throw new AppError(reason, 400);
+  const next = buildImportedTrip(current, visible, selected, randomUUID);
+  if ("error" in next) throw new AppError(next.error, 400);
+  if (next.wrote === 0) throw new AppError("勾選要寫入的日子", 400);
+  const snapshot = snapshotItinerary(current);
+  await replaceBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY, () => ({ ...snapshot, version: 1, active: true }));
+  const doc = await mutateTrip((trip) => ({ ...trip, stops: next.stops, hiddenSeeds: next.hiddenSeeds }));
+  return publish(doc, room, person.id);
+}
+
+export async function undoItinerary(): Promise<HubState> {
+  const { room, person } = await context();
+  const undo = await getStore().getBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY);
+  if (!undo?.active) throw new AppError("沒有上一版可以復原", 400);
+  const doc = await mutateTrip((trip) => restoreItinerary(trip, undo));
+  await replaceBlob<ItineraryUndoDoc>(IMPORT_UNDO_KEY, (current) => (current ? { ...current, active: false } : null));
   return publish(doc, room, person.id);
 }

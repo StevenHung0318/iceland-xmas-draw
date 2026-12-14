@@ -83,7 +83,9 @@ export type HubState = {
   finale: boolean;
   me: PublicPerson & { id: string; isHost: boolean };
   people: PublicPerson[];
-  stops: { id: string; date: string; title: string; time: string | null; note: string | null; category: string }[];
+  stops: { id: string; date: string; title: string; time: string | null; note: string | null; category: string; address?: string | null }[];
+  /** True when a previous itinerary can be restored. Absent on older responses. */
+  itineraryUndo?: boolean;
   gear: PublicGearItem[];
   gearSummary: GearSummary;
   syncedGear: SyncedGear[];
@@ -126,6 +128,8 @@ export type Stop = {
   time: string | null;
   note: string | null;
   category: string;
+  /** Street address for a stay. Absent on documents saved before import. */
+  address?: string | null;
 };
 
 export type Expense = {
