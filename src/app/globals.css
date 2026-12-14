@@ -2366,8 +2366,8 @@ button.transfer-row:active {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 64px;
-  padding: 10px 4px 10px 16px;
+  height: 64px;
+  padding: 8px 8px 8px 16px;
   border-top: 1px solid #eadfcd;
 }
 
@@ -2398,40 +2398,53 @@ button.transfer-row:active {
   white-space: nowrap;
 }
 
+.gear-status.is-ready {
+  color: #14532d;
+}
+
+.gear-status.is-short {
+  color: #b86a1a;
+}
+
 .gear-row-side {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-}
-
-.gear-row .badge-miss,
-.gear-row .badge-short,
-.gear-row .badge-ready {
-  padding: 6px 8px;
-  font-size: 12px;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-left: auto;
 }
 
 .gear-claim {
+  position: relative;
   display: inline-flex;
-  min-width: 44px;
-  min-height: 44px;
+  box-sizing: border-box;
+  width: 84px;
+  height: 30px;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid #0f241c;
+  border: 1px solid #e7c87e;
   border-radius: 999px;
-  background: transparent;
-  color: #0f241c;
-  padding: 0 10px;
+  background: #fffaf0;
+  color: #5c3b12;
+  padding: 0 8px;
   font-size: 13px;
   font-weight: 800;
   line-height: 1;
   cursor: pointer;
 }
 
+.gear-claim::before,
+.gear-more::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
 .gear-claim.is-mine {
-  background: #0f241c;
-  color: #fffaf0;
+  background: #f6ead0;
+  border-color: #d4a853;
+  color: #5c3b12;
 }
 
 .gear-claim:disabled {
@@ -2452,16 +2465,17 @@ button.transfer-row:active {
 }
 
 .gear-more {
+  position: relative;
   display: inline-flex;
-  width: 44px;
-  height: 44px;
+  width: 28px;
+  height: 30px;
   align-items: center;
   justify-content: center;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: #4b5b53;
-  font-size: 22px;
+  color: #8a8174;
+  font-size: 16px;
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0;

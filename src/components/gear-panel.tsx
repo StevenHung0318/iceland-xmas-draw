@@ -114,9 +114,10 @@ function GearRow({
   const [editing, setEditing] = useState(false);
   const unit = item.unit?.trim() || "個";
   const names = item.claims.map((claim) => (claim.qty > 1 ? `${claim.nickname}×${claim.qty}` : claim.nickname)).join("、");
-  const meta = [`${item.claimedQty}/${item.targetQty} ${unit}`, names, item.note ?? ""].filter(Boolean).join(" · ");
-  const tone = item.status === "empty" ? "badge-miss" : item.status === "short" ? "badge-short" : "badge-ready";
+  const statusLabel = item.status === "full" ? "已備齊" : item.badge;
+  const statusTone = item.status === "full" ? "is-ready" : "is-short";
   const label = claimActionLabel(item.mine?.qty ?? null, item.targetQty);
+  const singleClaim = item.mine?.qty === 1 && item.targetQty === 1;
   const canClaim = item.mine !== null || item.maxMine > 0;
 
   async function claim() {
@@ -124,7 +125,7 @@ function GearRow({
       await onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 1 });
       return;
     }
-    if (label === "取消") {
+    if (singleClaim) {
       await onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 0 });
       return;
     }
@@ -135,10 +136,13 @@ function GearRow({
     <li className="gear-row">
       <div className="gear-row-copy">
         <h4 className="gear-row-name">{item.name}</h4>
-        <p className="gear-row-meta">{meta}</p>
+        <p className="gear-row-meta">
+          <span className={`gear-status ${statusTone}`}>{item.claimedQty}/{item.targetQty} {unit} · {statusLabel}</span>
+          {names ? <span>{` · ${names}`}</span> : null}
+          {item.note ? <span>{` · ${item.note}`}</span> : null}
+        </p>
       </div>
       <div className="gear-row-side">
-        <span className={tone}>{item.status === "full" ? "已備齊" : item.badge}</span>
         {canClaim ? (
           <button type="button" className={item.mine ? "gear-claim is-mine" : "gear-claim"} disabled={pending} onClick={() => void claim()}>
             {label}
@@ -148,7 +152,7 @@ function GearRow({
           pending={pending}
           packed={item.mine?.packed}
           onPacked={item.mine ? (packed) => void onRun("/api/hub/gear", { op: "packed", id: item.id, packed }) : undefined}
-          onUnclaim={item.mine && label !== "取消" ? () => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 0 }) : undefined}
+          onUnclaim={item.mine && !singleClaim ? () => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 0 }) : undefined}
           onEdit={() => setEditing(true)}
           onDelete={item.canDelete ? () => void onRun("/api/hub/gear", { id: item.id }, "DELETE") : undefined}
         />
