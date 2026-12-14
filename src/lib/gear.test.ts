@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  applyGearEdit,
   canDeleteGear,
   claimActionLabel,
   claimedQty,
@@ -188,7 +189,41 @@ test("a quantity draft can be cleared, and only whole numbers of at least 1 subm
   assert.equal(parseQtyDraft("500"), 500);
   assert.equal(parseQtyDraft("9999"), 9999);
   assert.equal(parseQtyDraft("10000"), null);
-  assert.equal(claimActionLabel(null, 3), "我來帶");
-  assert.equal(claimActionLabel(1, 1), "取消");
+  assert.equal(claimActionLabel(null, 3), "＋ 我帶");
+  assert.equal(claimActionLabel(1, 1), "我帶 1");
   assert.equal(claimActionLabel(2, 3), "我帶 2");
+});
+
+test("editing a gear item keeps its id and claims, and cannot drop below what is claimed", () => {
+  const claims = [
+    { participantId: "a", qty: 1, packed: true },
+    { participantId: "b", qty: 2, packed: false },
+  ];
+  const item: GearItem = {
+    id: "gear-meds",
+    name: "感冒藥",
+    category: "藥品＆應急",
+    targetQty: 4,
+    unit: "盒",
+    note: "退燒也行",
+    proposedBy: "a",
+    claims,
+  };
+  const tooSmall = applyGearEdit(item, { name: "感冒藥", category: "藥品＆應急", targetQty: 2, unit: "盒" });
+  assert.match(tooSmall ?? "", /不能少於 3/);
+  assert.equal(item.targetQty, 4);
+  assert.equal(item.claims, claims);
+
+  const message = applyGearEdit(item, { name: " 綜合感冒藥 ", category: "其他", targetQty: 3, unit: "份" });
+  assert.equal(message, null);
+  assert.equal(item.id, "gear-meds");
+  assert.equal(item.name, "綜合感冒藥");
+  assert.equal(item.category, "其他");
+  assert.equal(item.targetQty, 3);
+  assert.equal(item.unit, "份");
+  assert.equal(item.note, "退燒也行");
+  assert.equal(item.proposedBy, "a");
+  assert.equal(item.claims, claims);
+  assert.equal(item.claims[0]?.packed, true);
+  assert.equal(item.claims[1]?.participantId, "b");
 });

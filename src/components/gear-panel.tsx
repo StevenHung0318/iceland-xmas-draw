@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/client";
-import { claimActionLabel, GEAR_CATEGORIES, numericDraft, PACK_CATEGORIES, parseQtyDraft, type GearCategory, type PackCategory } from "@/lib/gear";
+import { claimActionLabel, GEAR_CATEGORIES, gearTargetFloor, gearTargetFloorMessage, numericDraft, PACK_CATEGORIES, parseQtyDraft, type GearCategory, type PackCategory } from "@/lib/gear";
 import type { HubState, PublicGearItem } from "@/lib/hub-types";
 import { Modal } from "./modal";
 
@@ -111,11 +111,13 @@ function GearRow({
   onRun: Run;
 }) {
   const [adjusting, setAdjusting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const unit = item.unit?.trim() || "個";
   const names = item.claims.map((claim) => (claim.qty > 1 ? `${claim.nickname}×${claim.qty}` : claim.nickname)).join("、");
-  const meta = [`${item.claimedQty}/${item.targetQty} ${unit}`, names, item.note ?? ""].filter(Boolean).join(" · ");
-  const tone = item.status === "empty" ? "badge-miss" : item.status === "short" ? "badge-short" : "badge-ready";
+  const statusLabel = item.status === "full" ? "已備齊" : item.badge;
+  const statusTone = item.status === "full" ? "is-ready" : "is-short";
   const label = claimActionLabel(item.mine?.qty ?? null, item.targetQty);
+  const singleClaim = item.mine?.qty === 1 && item.targetQty === 1;
   const canClaim = item.mine !== null || item.maxMine > 0;
 
   async function claim() {
@@ -123,7 +125,7 @@ function GearRow({
       await onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 1 });
       return;
     }
-    if (label === "取消") {
+    if (singleClaim) {
       await onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 0 });
       return;
     }
@@ -134,10 +136,13 @@ function GearRow({
     <li className="gear-row">
       <div className="gear-row-copy">
         <h4 className="gear-row-name">{item.name}</h4>
-        <p className="gear-row-meta">{meta}</p>
+        <p className="gear-row-meta">
+          <span className={`gear-status ${statusTone}`}>{item.claimedQty}/{item.targetQty} {unit} · {statusLabel}</span>
+          {names ? <span>{` · ${names}`}</span> : null}
+          {item.note ? <span>{` · ${item.note}`}</span> : null}
+        </p>
       </div>
       <div className="gear-row-side">
-        <span className={tone}>{item.status === "full" ? "已備齊" : item.badge}</span>
         {canClaim ? (
           <button type="button" className={item.mine ? "gear-claim is-mine" : "gear-claim"} disabled={pending} onClick={() => void claim()}>
             {label}
@@ -147,10 +152,12 @@ function GearRow({
           pending={pending}
           packed={item.mine?.packed}
           onPacked={item.mine ? (packed) => void onRun("/api/hub/gear", { op: "packed", id: item.id, packed }) : undefined}
-          onUnclaim={item.mine && label !== "取消" ? () => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 0 }) : undefined}
+          onUnclaim={item.mine && !singleClaim ? () => void onRun("/api/hub/gear", { op: "claim", id: item.id, qty: 0 }) : undefined}
+          onEdit={() => setEditing(true)}
           onDelete={item.canDelete ? () => void onRun("/api/hub/gear", { id: item.id }, "DELETE") : undefined}
         />
       </div>
+      {editing ? <ProposeForm item={item} pending={pending} onRun={onRun} onClose={() => setEditing(false)} /> : null}
       {adjusting && item.mine ? (
         <ClaimSheet
           item={item}
@@ -211,27 +218,45 @@ function ClaimSheet({
   );
 }
 
-function ProposeForm({ pending, onRun, onClose }: { pending: boolean; onRun: Run; onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState<GearCategory>("電子＆充電");
-  const [targetQty, setTargetQty] = useState("1");
+function ProposeForm({
+  item,
+  pending,
+  onRun,
+  onClose,
+}: {
+  item?: PublicGearItem;
+  pending: boolean;
+  onRun: Run;
+  onClose: () => void;
+}) {
+  const floor = item ? gearTargetFloor(item.claims.map((claim) => ({ qty: claim.qty }))) : 1;
+  const claimed = item?.claimedQty ?? 0;
+  const [name, setName] = useState(item?.name ?? "");
+  const [category, setCategory] = useState<GearCategory>(item?.category ?? "電子＆充電");
+  const [targetQty, setTargetQty] = useState(String(item?.targetQty ?? 1));
   const [qtyError, setQtyError] = useState<string | null>(null);
-  const [unit, setUnit] = useState("");
-  const [note, setNote] = useState("");
+  const [unit, setUnit] = useState(item?.unit ?? "");
+  const [note, setNote] = useState(item?.note ?? "");
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const qty = parseQtyDraft(targetQty);
+    const qty = parseQtyDraft(targetQty, 1, 9999);
     if (qty === null) {
       setQtyError("請輸入至少 1");
       return;
     }
-    const ok = await onRun("/api/hub/gear", { op: "add", name, category, targetQty: qty, unit, note });
+    if (qty < floor) {
+      setQtyError(gearTargetFloorMessage(claimed));
+      return;
+    }
+    const ok = item
+      ? await onRun("/api/hub/gear", { op: "edit", id: item.id, name, category, targetQty: qty, unit })
+      : await onRun("/api/hub/gear", { op: "add", name, category, targetQty: qty, unit, note });
     if (ok) onClose();
   }
 
   return (
-    <Modal title="新增公用物品" onClose={onClose}>
+    <Modal title={item ? "編輯公用物品" : "新增公用物品"} onClose={onClose}>
       <form onSubmit={(event) => void submit(event)}>
         <label className="label" htmlFor="gear-name">名稱</label>
         <input id="gear-name" className="field" maxLength={24} value={name} onChange={(event) => setName(event.target.value)} required />
@@ -248,19 +273,21 @@ function ProposeForm({ pending, onRun, onClose }: { pending: boolean; onRun: Run
           label="目標數量"
           value={targetQty}
           error={qtyError}
+          restore={String(floor)}
           onChange={(value) => {
             setTargetQty(value);
             setQtyError(null);
           }}
         />
+        {claimed > 0 ? <p className="field-hint">{gearTargetFloorMessage(claimed)}</p> : null}
         <label className="label mt-3" htmlFor="gear-unit">單位（可空白）</label>
         <input id="gear-unit" className="field" maxLength={8} placeholder="個" value={unit} onChange={(event) => setUnit(event.target.value)} />
         <label className="label mt-3" htmlFor="gear-note">備註（可空白）</label>
-        <input id="gear-note" className="field" maxLength={40} placeholder="三孔多孔佳" value={note} onChange={(event) => setNote(event.target.value)} />
+        <input id="gear-note" className="field" maxLength={40} placeholder="三孔多孔佳" value={note} disabled={Boolean(item)} onChange={(event) => setNote(event.target.value)} />
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button type="button" className="btn btn-line" onClick={onClose}>取消</button>
           <button type="submit" className="btn btn-ink" disabled={pending} onPointerDown={(event) => event.preventDefault()}>
-            {pending ? "…" : "加入"}
+            {pending ? "…" : item ? "儲存" : "加入"}
           </button>
         </div>
       </form>
@@ -273,12 +300,14 @@ function QtyField({
   label,
   value,
   error,
+  restore = "1",
   onChange,
 }: {
   id: string;
   label: string;
   value: string;
   error: string | null;
+  restore?: string;
   onChange: (value: string) => void;
 }) {
   return (
@@ -294,7 +323,7 @@ function QtyField({
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onChange(numericDraft(event.target.value))}
         onBlur={() => {
-          if (value === "") onChange("1");
+          if (value === "") onChange(restore);
         }}
       />
       {error ? <p id={`${id}-error`} className="field-error" role="alert">請輸入至少 1</p> : null}
@@ -416,12 +445,14 @@ function RowMenu({
   packed,
   onPacked,
   onUnclaim,
+  onEdit,
   onDelete,
 }: {
   pending: boolean;
   packed?: boolean;
   onPacked?: (packed: boolean) => void;
   onUnclaim?: () => void;
+  onEdit?: () => void;
   onDelete?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -450,7 +481,7 @@ function RowMenu({
     };
   }, [open]);
 
-  if (!onPacked && !onUnclaim && !onDelete) return null;
+  if (!onPacked && !onUnclaim && !onEdit && !onDelete) return null;
 
   return (
     <div className="gear-menu-wrap" ref={ref}>
@@ -484,6 +515,9 @@ function RowMenu({
               ) : null}
               {onUnclaim ? (
                 <button type="button" role="menuitem" className="gear-menu-item" disabled={pending} onClick={onUnclaim}>取消</button>
+              ) : null}
+              {onEdit ? (
+                <button type="button" role="menuitem" className="gear-menu-item" disabled={pending} onClick={() => { setOpen(false); onEdit(); }}>編輯</button>
               ) : null}
               {onDelete ? (
                 <button type="button" role="menuitem" className="gear-menu-item is-danger" onClick={() => setConfirm(true)}>刪除</button>

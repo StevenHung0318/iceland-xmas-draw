@@ -9,6 +9,7 @@ import { ensureEvent } from "./event";
 import { AppError } from "./errors";
 import { getLiveFx } from "./fx";
 import {
+  applyGearEdit,
   canDeleteGear,
   isGearCategory,
   isPackCategory,
@@ -334,6 +335,19 @@ export async function postGear(body: Record<string, unknown>): Promise<HubState>
       const next = setMyPacked(item, person.id, body.packed);
       if (!next) throw new AppError("請先認領", 400);
       trip.gear[trip.gear.indexOf(item)] = next;
+      return trip;
+    }
+    if (body.op === "edit") {
+      const item = trip.gear.find((entry) => entry.id === body.id);
+      if (!item) throw new AppError("找不到這個項目", 404);
+      if (typeof body.category !== "string" || !isGearCategory(body.category)) throw new AppError("請選分類", 400);
+      const message = applyGearEdit(item, {
+        name: requireText(body.name, 1, 24, "請填物品名稱"),
+        category: body.category,
+        targetQty: requireInt(body.targetQty, 1, 9999, "請填目標數量"),
+        unit: optionalText(body.unit, 8, "單位太長"),
+      });
+      if (message) throw new AppError(message, 400);
       return trip;
     }
     if (body.op === "add") {
