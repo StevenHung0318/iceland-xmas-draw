@@ -71,7 +71,47 @@ export type ImportStopDraft = {
   note: string | null;
   address: string | null;
   needsConfirm: boolean;
+  /** True when this row came from the pasted text. Saved rows omit it. */
+  fresh?: boolean;
 };
+
+/** Exact clock that can collide. 未定 and lodging never do. */
+export function clockKey(stop: { category: string; time: string | null | undefined }): string | null {
+  if (stop.category === "住宿") return null;
+  if (!stop.time || stop.time === UNSET_TIME) return null;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(stop.time)) return null;
+  return stop.time;
+}
+
+export function duplicateTimeKeys(stops: readonly { category: string; time: string | null | undefined }[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const stop of stops) {
+    const key = clockKey(stop);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key));
+}
+
+export function duplicateItemCount(stops: readonly { category: string; time: string | null | undefined }[]): number {
+  const keys = duplicateTimeKeys(stops);
+  if (!keys.size) return 0;
+  return stops.filter((stop) => {
+    const key = clockKey(stop);
+    return key != null && keys.has(key);
+  }).length;
+}
+
+export const DUPLICATE_TIME_MESSAGE = "這個時間已經有別的行程";
+
+export function hasTimeClash(
+  stops: readonly { id?: string; date: string; category: string; time: string | null }[],
+  next: { id?: string; date: string; category: string; time: string | null },
+): boolean {
+  const key = clockKey(next);
+  if (!key) return false;
+  return stops.some((stop) => stop.date === next.date && stop.id !== next.id && clockKey(stop) === key);
+}
 
 export type ImportDayDraft = {
   date: string;
@@ -199,7 +239,7 @@ export function restatus(day: ImportDayView): ImportDayView {
     status,
     needsConfirm,
     included: status === "same" ? false : day.included,
-    choice: status === "conflict" ? day.choice : null,
+    choice: null,
   };
 }
 
@@ -214,6 +254,13 @@ export function orderImportDays(days: ImportDayView[]): ImportDayView[] {
   return [...days].sort((a, b) => rank(a) - rank(b) || a.date.localeCompare(b.date));
 }
 
+export function mergeReviewStops(saved: readonly ImportStopDraft[], incoming: readonly ImportStopDraft[]): ImportStopDraft[] {
+  return orderDayStops([
+    ...saved.map((stop) => ({ ...stop, fresh: false })),
+    ...incoming.map((stop) => ({ ...stop, fresh: true })),
+  ]);
+}
+
 export function diffImportDays(existing: readonly StopLike[], drafts: readonly ImportDayDraft[]): ImportDayView[] {
   return orderImportDays(
     drafts.map((draft) => {
@@ -221,6 +268,7 @@ export function diffImportDays(existing: readonly StopLike[], drafts: readonly I
       return restatus({
         ...draft,
         before,
+        stops: mergeReviewStops(before, draft.stops),
         status: "add",
         included: true,
         choice: null,
@@ -242,23 +290,29 @@ export function importSummary(days: readonly ImportDayView[]): string {
 
 export function willWrite(day: ImportDayView): boolean {
   if (!day.included || day.status === "same") return false;
-  if (day.status === "conflict") return day.choice === "replace";
-  return day.stops.some((stop) => stop.title.trim());
+  if (day.status === "add") return day.stops.some((stop) => stop.title.trim());
+  return true;
 }
 
 export function missingTimeCount(days: readonly ImportDayView[]): number {
   return days.reduce((total, day) => {
-    if (!day.included || !willWrite(day) || day.choice === "keep") return total;
+    if (!willWrite(day)) return total;
     return total + day.stops.filter((stop) => needsChosenTime(stop)).length;
   }, 0);
 }
 
+export function duplicateTimeCount(days: readonly ImportDayView[]): number {
+  return days.reduce((total, day) => (willWrite(day) ? total + duplicateItemCount(day.stops) : total), 0);
+}
+
 export function applyGate(days: readonly ImportDayView[]): { ok: boolean; count: number; reason: string | null } {
-  const pending = days.filter((day) => day.included && day.status === "conflict" && day.choice !== "replace" && day.choice !== "keep");
   const count = days.filter(willWrite).length;
+  const parts: string[] = [];
+  const duplicates = duplicateTimeCount(days);
   const missing = missingTimeCount(days);
-  if (pending.length) return { ok: false, count, reason: `還有 ${pending.length} 天要先選擇` };
-  if (missing) return { ok: false, count, reason: `還有 ${missing} 筆沒選時間` };
+  if (duplicates) parts.push(`還有 ${duplicates} 筆時間重複`);
+  if (missing) parts.push(`還有 ${missing} 筆沒選時間`);
+  if (parts.length) return { ok: false, count, reason: parts.join(" · ") };
   if (!count) return { ok: false, count: 0, reason: "勾選要寫入的日子" };
   return { ok: true, count, reason: null };
 }
@@ -307,6 +361,7 @@ function pushItem(
     note: note.text || null,
     address: address.text || null,
     needsConfirm: item.uncertain || clock.uncertain || title.trimmed || note.trimmed || address.trimmed,
+    fresh: false,
   });
 }
 
@@ -520,6 +575,7 @@ export function buildImportedTrip<T extends { stops: Stop[]; hiddenSeeds?: strin
     const day = restatus({ ...raw, before });
     if (!willWrite(day)) continue;
     const nextStops = orderDayStops(day.stops.map(cleanDraft).filter((stop): stop is Stop => Boolean(stop)));
+    if (duplicateItemCount(nextStops) > 0) return { error: "時間重複" };
     if (nextStops.some((stop) => needsChosenTime(stop))) return { error: "請選時間" };
     if (day.status === "add" && nextStops.length === 0) continue;
     stops = stops.filter((stop) => stop.date !== day.date);
@@ -574,6 +630,7 @@ function parseStopDraft(input: unknown): ImportStopDraft | null {
     note: typeof row.note === "string" ? row.note : null,
     address: typeof row.address === "string" ? row.address : null,
     needsConfirm: row.needsConfirm === true,
+    fresh: row.fresh === true,
   };
 }
 

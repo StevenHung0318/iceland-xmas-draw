@@ -9,7 +9,9 @@ import {
   IMPORT_MAX_CHARS,
   UNSET_TIME,
   applyGate,
-  displayTime,
+  clockKey,
+  duplicateTimeKeys,
+  duplicateItemCount,
   importSummary,
   isChosenTime,
   needsChosenTime,
@@ -49,7 +51,6 @@ export function ItineraryImport({
   const [pending, setPending] = useState(false);
   const [toast, setToast] = useState(false);
   const [editingItem, setEditingItem] = useState<{ date: string; index: number } | null>(null);
-  const [openBefore, setOpenBefore] = useState<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | null>(null);
   const wasOpen = useRef(false);
   const nearLimit = text.length >= IMPORT_MAX_CHARS * 0.8;
@@ -248,11 +249,10 @@ export function ItineraryImport({
             <div className="review-sheet">
             <div className="review-scroll">
               <p className="m-0 text-sm font-extrabold text-[#13221c]" data-testid="import-summary">{importSummary(days)}</p>
-              <p className="field-hint">只會改有勾選的日子。沒寫到的日子不會動。</p>
+              <p className="field-hint">勾選的日子會改成下面這份。沒勾的、沒寫到的日子不會動。</p>
               {cards.map((day) => {
                 const tone = dayTone(day);
-                const showNext = day.choice !== "keep";
-                const beforeOpen = openBefore[day.date] === true;
+                const clashes = duplicateTimeKeys(day.stops);
                 return (
                 <article key={day.date} className="review-day" data-testid={`import-day-${day.date}`}>
                   <div className="review-head">
@@ -262,46 +262,35 @@ export function ItineraryImport({
                     </p>
                     <input type="checkbox" className="review-check" aria-label={`寫入 ${formatDay(day.date)}`} checked={day.included} onChange={(event) => patchDay(day.date, (current) => ({ ...current, included: event.target.checked }))} />
                   </div>
-                  {day.status === "conflict" ? (
-                    <>
-                      <button type="button" className="review-before" aria-expanded={beforeOpen} onClick={() => setOpenBefore((current) => ({ ...current, [day.date]: !beforeOpen }))}>
-                        原本有 {day.before.length} 筆 · {beforeOpen ? "收合" : "展開"}
-                      </button>
-                      {beforeOpen ? (
-                        <div className="review-old">
-                          {orderDayStops(day.before).map((stop, index) => (
-                            <p key={`${stop.title}-${index}`}>{originalLine(stop)}</p>
-                          ))}
-                        </div>
-                      ) : null}
-                      <div className="mini-tabs">
-                        <button type="button" className={day.choice === "replace" ? "is-on" : ""} data-testid={`import-replace-${day.date}`} onClick={() => patchDay(day.date, (current) => ({ ...current, choice: "replace", included: true }))}>用新的</button>
-                        <button type="button" className={day.choice === "keep" ? "is-on" : ""} data-testid={`import-keep-${day.date}`} onClick={() => patchDay(day.date, (current) => ({ ...current, choice: "keep", included: true }))}>保留原本</button>
-                      </div>
-                    </>
-                  ) : null}
-                  {showNext ? day.stops.map((stop, index) => {
+                  {day.stops.map((stop, index) => {
                     const missing = needsChosenTime(stop);
+                    const clash = clockKey(stop) != null && clashes.has(stop.time ?? "");
                     return (
-                      <div key={`${day.date}-${stop.category}-${stop.title}-${index}`} className="review-row" data-needs-time={missing ? "" : undefined}>
+                      <div key={`${day.date}-${stop.category}-${stop.title}-${index}`} className="review-row" data-needs-time={missing ? "" : undefined} data-time-clash={clash ? "" : undefined}>
                         <span className={`stop-tag review-tag is-${stop.category}`}>{stop.category}</span>
-                        {missing ? (
-                          <select aria-label="請選時間" className="review-time is-missing" value="" onChange={(event) => patchStop(day.date, index, { time: event.target.value || null })}>
-                            <option value="">請選時間</option>
-                            <option value={UNSET_TIME}>未定</option>
-                            {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-                          </select>
-                        ) : (
-                          <span className="review-time">{rowTime(stop)}</span>
-                        )}
+                        <div className={clash ? "review-time-col is-duplicate" : "review-time-col"}>
+                          {missing ? (
+                            <select aria-label="請選時間" className="review-time is-missing" value="" onChange={(event) => patchStop(day.date, index, { time: event.target.value || null })}>
+                              <option value="">請選時間</option>
+                              <option value={UNSET_TIME}>未定</option>
+                              {TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+                            </select>
+                          ) : (
+                            <span className="review-time">{rowTime(stop)}</span>
+                          )}
+                          {clash ? <span className="review-clash">時間重複</span> : null}
+                        </div>
                         <button type="button" className="review-main" onClick={() => setEditingItem({ date: day.date, index })}>
-                          <span className="review-title">{stop.title}</span>
+                          <span className="review-title-line">
+                            {stop.fresh ? <span className="review-new">新</span> : null}
+                            <span className="review-title">{stop.title}</span>
+                          </span>
                           {stop.address ? <span className="review-address">{stop.address}</span> : null}
                         </button>
                         <button type="button" className="review-x" aria-label="拿掉" onClick={() => patchDay(day.date, (current) => ({ ...current, stops: current.stops.filter((_, stopIndex) => stopIndex !== index) }))}>✕</button>
                       </div>
                     );
-                  }) : null}
+                  })}
                 </article>
                 );
               })}
@@ -319,7 +308,7 @@ export function ItineraryImport({
                     aria-disabled={!gate.ok || pending}
                     onClick={() => {
                       if (!gate.ok) {
-                        document.querySelector("[data-needs-time]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                        document.querySelector("[data-time-clash], [data-needs-time]")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
                         return;
                       }
                       void apply();
@@ -373,13 +362,9 @@ function rowTime(stop: ImportStopDraft): string {
   return stop.time === UNSET_TIME ? "未定" : stop.time ?? "";
 }
 
-function originalLine(stop: ImportStopDraft): string {
-  const clock = stop.category === "住宿" ? rowTime(stop) : (isChosenTime(stop.time) ? displayTime(stop.time) : "請選時間");
-  return clock ? `${clock} · ${stop.title}` : stop.title;
-}
-
 function dayTone(day: ImportDayView): { label: string; tone: string } {
-  if (day.status === "conflict" && day.choice !== "replace" && day.choice !== "keep") return { label: "要選擇", tone: "is-wait" };
+  const duplicates = duplicateItemCount(day.stops);
+  if (duplicates) return { label: `有 ${duplicates} 筆時間重複`, tone: "is-wait" };
   if (day.status === "conflict") return { label: "修改", tone: "is-edit" };
   return { label: "新增", tone: "is-add" };
 }

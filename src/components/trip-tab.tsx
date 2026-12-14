@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/client";
 import { formatCelsius, noteLink } from "@/lib/format";
 import type { HubState } from "@/lib/hub-types";
 import { auroraDetail, type DayLive } from "@/lib/live";
-import { UNSET_TIME, displayTime, isChosenTime } from "@/lib/itinerary-import";
+import { DUPLICATE_TIME_MESSAGE, UNSET_TIME, displayTime, hasTimeClash, isChosenTime } from "@/lib/itinerary-import";
 import { daySectionTitle, FLIGHT_GROUPS, formatDay, HINGE_DATE, PLAN_CATEGORIES, sleepsOvernight, stayMapsQuery, TIME_SLOTS, uniqueTripDates, type FlightLeg } from "@/lib/trip-data";
 import { flightCountdown, flightDeck, flightDetailsOpen, initialTripDate, placeOnDate, taipeiDate, tripFocus, type FlightTab } from "@/lib/trip-phase";
 import { skyKind, type PlaceForecast } from "@/lib/weather";
@@ -550,6 +550,11 @@ function DayCard({ date, hub, onHub, today = false, fresh = false, onFresh }: { 
         return;
       }
       const sentTime = stay && time !== UNSET_TIME && isChosenTime(time) ? time : stay ? null : time;
+      if (hasTimeClash(stops.filter((item) => item.id !== editingId), { id: editingId ?? undefined, date, category: label, time: sentTime })) {
+        setError(DUPLICATE_TIME_MESSAGE);
+        setPending(false);
+        return;
+      }
       const body = { date, title, time: sentTime, note, address, category: label };
       onHub(await saveHub("/api/hub/stops", editingId ? { ...body, id: editingId } : body, editingId ? "PATCH" : "POST"));
       resetForm();

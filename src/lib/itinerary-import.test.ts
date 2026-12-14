@@ -9,8 +9,11 @@ import {
   QUOTA_MESSAGE,
   RETRY_MESSAGE,
   UNSET_TIME,
+  DUPLICATE_TIME_MESSAGE,
   applyGate,
   buildImportedTrip,
+  duplicateItemCount,
+  hasTimeClash,
   isChosenTime,
   diffImportDays,
   importBlockReason,
@@ -237,10 +240,10 @@ test("a second parse failure keeps the friendly retry message", async () => {
   );
 });
 
-test("merge only changes mentioned days and conflicts need an explicit choice", () => {
+test("a checked day merges saved rows with new ones and leaves other days alone", () => {
   const existing = [
-    stop({ id: "old-21", date: "2026-12-21", title: "舊行程", category: "景點" }),
-    stop({ id: "old-22", date: "2026-12-22", title: "超市", category: "吃飯" }),
+    stop({ id: "old-21", date: "2026-12-21", title: "舊行程", category: "景點", time: "09:30" }),
+    stop({ id: "old-22", date: "2026-12-22", title: "超市", category: "吃飯", time: "12:00" }),
   ];
   const drafts: ImportDayDraft[] = [
     {
@@ -253,33 +256,30 @@ test("merge only changes mentioned days and conflicts need an explicit choice", 
   ];
   const diff = diffImportDays(existing, drafts);
   assert.equal(diff[0]?.status, "conflict");
-  assert.equal(diff[0]?.needsConfirm, true);
-  assert.equal(applyGate(diff).ok, false);
-  assert.match(applyGate(diff).reason ?? "", /選擇/);
+  assert.equal(diff[0]?.stops.find((item) => item.title === "舊行程")?.fresh, false);
+  assert.equal(diff[0]?.stops.find((item) => item.title === "抵達羅瓦涅米")?.fresh, true);
+  assert.equal(applyGate(diff).ok, true);
   assert.equal(importSummary(diff), "修改 1 天 · 1 天要你看一下");
-  const blocked = buildImportedTrip({ stops: existing, hiddenSeeds: [], gear: ["keep"] }, existing, diff, () => "new");
-  assert.equal("error" in blocked, false);
-  if ("error" in blocked) return;
-  assert.equal(blocked.wrote, 0);
-  assert.equal(blocked.stops.some((item) => item.title === "超市"), true);
-  assert.equal(blocked.stops.some((item) => item.title === "舊行程"), true);
-
-  const replace = diff.map((day) => ({ ...day, choice: "replace" as const }));
-  assert.equal(applyGate(replace).ok, true);
   const source = { stops: existing, hiddenSeeds: [] as string[], gear: ["keep"] };
-  const applied = buildImportedTrip(source, existing, replace, () => "new-21");
+  const applied = buildImportedTrip(source, existing, diff, () => "new-21");
   if ("error" in applied) throw new Error(applied.error);
   const saved = { ...source, stops: applied.stops, hiddenSeeds: applied.hiddenSeeds };
-  assert.equal(saved.stops.some((item) => item.title === "舊行程"), false);
+  assert.equal(saved.stops.filter((item) => item.date === "2026-12-21").map((item) => item.title).sort().join(","), "抵達羅瓦涅米,舊行程");
   assert.equal(saved.stops.some((item) => item.title === "超市"), true);
-  assert.equal(saved.stops.find((item) => item.date === "2026-12-21")?.time, "20:15");
   assert.equal(saved.gear, source.gear);
 
-  const keep = diff.map((day) => ({ ...day, choice: "keep" as const }));
-  const kept = buildImportedTrip({ stops: existing, hiddenSeeds: [] }, existing, keep, () => "unused");
-  if ("error" in kept) throw new Error(kept.error);
-  assert.equal(kept.wrote, 0);
-  assert.equal(kept.stops.some((item) => item.title === "舊行程"), true);
+  const dropped = diff.map((day) => ({ ...day, stops: day.stops.filter((item) => item.fresh) }));
+  const replaced = buildImportedTrip(source, existing, dropped, () => "new-21");
+  if ("error" in replaced) throw new Error(replaced.error);
+  assert.equal(replaced.stops.some((item) => item.title === "舊行程"), false);
+  assert.equal(replaced.stops.some((item) => item.title === "抵達羅瓦涅米"), true);
+  assert.equal(replaced.stops.some((item) => item.title === "超市"), true);
+
+  const skipped = diff.map((day) => ({ ...day, included: false }));
+  const untouched = buildImportedTrip(source, existing, skipped, () => "unused");
+  if ("error" in untouched) throw new Error(untouched.error);
+  assert.equal(untouched.wrote, 0);
+  assert.equal(untouched.stops.some((item) => item.title === "舊行程"), true);
   assert.equal(importBlockReason(existing, diff), applyGate(diff).reason);
 });
 
@@ -297,17 +297,20 @@ test("replacing the seeded Hekla stay leaves gear alone", () => {
   ];
   const diff = diffImportDays(visible, drafts);
   assert.equal(diff[0]?.status, "conflict");
-  const replaced = buildImportedTrip(doc, visible, diff.map((day) => ({ ...day, choice: "replace" as const })), () => "stay-new");
+  assert.equal(diff[0]?.stops.filter((item) => item.category === "住宿").length, 2);
+  assert.equal(diff[0]?.stops.filter((item) => item.fresh).length, 1);
+  const replaced = buildImportedTrip(doc, visible, diff, () => "stay-new");
   if ("error" in replaced) throw new Error(replaced.error);
   assert.equal(replaced.hiddenSeeds.includes("stay-hekla-2027-01-02"), true);
-  assert.equal(replaced.stops[0]?.title, "冰屋 ÖÖD Hekla Horizon");
+  assert.equal(replaced.stops.some((item) => item.title === "冰屋 ÖÖD Hekla Horizon"), true);
+  assert.equal(replaced.stops.some((item) => item.title.includes("赫克拉")), true);
   const saved = { ...doc, stops: replaced.stops, hiddenSeeds: replaced.hiddenSeeds };
   assert.equal(saved.gear, doc.gear);
   assert.equal(saved.version, 4);
-  assert.equal(saved.stops[0]?.title, "冰屋 ÖÖD Hekla Horizon");
+  assert.equal(saved.stops.some((item) => item.title === "冰屋 ÖÖD Hekla Horizon"), true);
 });
 
-test("the model never marks a time as unset, and apply waits until each included item has a choice", () => {
+test("the model never marks a time as unset, and apply waits for a chosen time", () => {
   const mapped = modelDaysToDrafts({
     days: [{
       date: "2026-12-23",
@@ -404,6 +407,57 @@ test("a day sorts unset items first, clocks ascending, and lodging last", () => 
     { category: "景點", title: "還沒選", time: null },
   ]);
   assert.deepEqual(ordered.map((item) => item.title), ["附近晃", "還沒選", "雪上摩托車", "火車", "公寓"]);
+});
+
+test("the same clock is a conflict, and 未定 or lodging never is", () => {
+  const stops = [
+    { category: "景點", title: "舊行程", time: "09:30", note: null, address: null, needsConfirm: false },
+    { category: "景點", title: "雪上摩托車", time: "09:30", note: null, address: null, needsConfirm: false, fresh: true },
+    { category: "景點", title: "附近晃", time: UNSET_TIME, note: null, address: null, needsConfirm: false, fresh: true },
+    { category: "景點", title: "再晃", time: UNSET_TIME, note: null, address: null, needsConfirm: false },
+    { category: "住宿", title: "公寓", time: "09:30", note: null, address: null, needsConfirm: false, fresh: true },
+  ];
+  assert.equal(duplicateItemCount(stops), 2);
+  const day = {
+    date: "2026-12-23",
+    city: null,
+    dateUncertain: false,
+    needsConfirm: false,
+    before: [stops[0]],
+    status: "conflict" as const,
+    included: true,
+    choice: null,
+    stops,
+  };
+  assert.equal(applyGate([day]).reason, "還有 2 筆時間重複");
+  const resolved = { ...day, stops: stops.filter((item) => item.title !== "雪上摩托車") };
+  assert.equal(applyGate([resolved]).ok, true);
+  const removed = buildImportedTrip(
+    { stops: [stop({ id: "old", date: "2026-12-23", title: "舊行程", time: "09:30" })], hiddenSeeds: [] },
+    [stop({ id: "old", date: "2026-12-23", title: "舊行程", time: "09:30" })],
+    [resolved],
+    () => "kept",
+  );
+  if ("error" in removed) throw new Error(removed.error);
+  assert.equal(removed.stops.some((item) => item.title === "雪上摩托車"), false);
+  assert.equal(removed.stops.some((item) => item.title === "舊行程"), true);
+  assert.equal(hasTimeClash(
+    [{ id: "a", date: "2026-12-23", category: "景點", time: "09:30" }],
+    { date: "2026-12-23", category: "景點", time: "09:30" },
+  ), true);
+  assert.equal(hasTimeClash(
+    [{ id: "a", date: "2026-12-23", category: "景點", time: "09:30" }],
+    { id: "a", date: "2026-12-23", category: "景點", time: "09:30" },
+  ), false);
+  assert.equal(hasTimeClash(
+    [{ id: "a", date: "2026-12-23", category: "景點", time: UNSET_TIME }],
+    { date: "2026-12-23", category: "景點", time: UNSET_TIME },
+  ), false);
+  assert.equal(hasTimeClash(
+    [{ id: "a", date: "2026-12-23", category: "住宿", time: "09:30" }],
+    { date: "2026-12-23", category: "住宿", time: "09:30" },
+  ), false);
+  assert.equal(DUPLICATE_TIME_MESSAGE, "這個時間已經有別的行程");
 });
 
 test("rate limit is per window and imported text does not move the city skeleton", () => {

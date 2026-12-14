@@ -28,8 +28,10 @@ import {
   IMPORT_RATE_KEY,
   QUOTA_MESSAGE,
   RETRY_MESSAGE,
+  DUPLICATE_TIME_MESSAGE,
   buildImportedTrip,
   diffImportDays,
+  hasTimeClash,
   importBlockReason,
   isQuotaError,
   nextImportHits,
@@ -303,11 +305,14 @@ export async function postStop(body: Record<string, unknown>): Promise<HubState>
   const doc = await mutateTrip((trip) => {
     if (trip.stops.length >= 200) throw new AppError("行程太長了", 400);
     const category = requireStopCategory(body.category);
+    const date = requireTripDate(body.date);
+    const time = clockFor(body.time, category);
+    if (hasTimeClash(visibleStops(trip), { date, category, time })) throw new AppError(DUPLICATE_TIME_MESSAGE, 400);
     trip.stops.push({
       id: randomUUID(),
-      date: requireTripDate(body.date),
+      date,
       title: requireText(body.title, 1, 60, "請填名稱"),
-      time: clockFor(body.time, category),
+      time,
       note: optionalText(body.note, 80, "備註請在 80 字以內"),
       category,
       ...stopAddress(body.address),
@@ -330,6 +335,9 @@ export async function patchStop(body: Record<string, unknown>): Promise<HubState
     stop.title = requireText(body.title, 1, 60, "請填名稱");
     stop.category = requireStopCategory(body.category);
     stop.time = clockFor(body.time, stop.category);
+    if (hasTimeClash(visibleStops(trip), { id: stop.id, date: stop.date, category: stop.category, time: stop.time })) {
+      throw new AppError(DUPLICATE_TIME_MESSAGE, 400);
+    }
     stop.note = optionalText(body.note, 80, "備註請在 80 字以內");
     const address = optionalText(body.address, 80, "地址請在 80 字以內");
     if (address) stop.address = address;
