@@ -105,6 +105,36 @@ export function claimedQty(claims: { qty: number }[]): number {
   return claims.reduce((sum, claim) => sum + claim.qty, 0);
 }
 
+/** Lowest target that still covers every existing claim. Empty claims stay at 1. */
+export function gearTargetFloor(claims: { qty: number }[]): number {
+  return Math.max(1, claimedQty(claims));
+}
+
+export function gearTargetFloorMessage(claimed: number): string {
+  return `已有人認領 ${claimed} 個，目標數量不能少於 ${claimed}`;
+}
+
+/**
+ * Update only the editable fields. Claims, ids and packed flags stay as they are.
+ * Returns an error message, or null when the item was updated.
+ */
+export function applyGearEdit(
+  item: GearItem,
+  patch: { name: string; category: string; targetQty: number; unit: string | null },
+): string | null {
+  const name = patch.name.trim().replace(/\s+/g, " ");
+  if (!name || name.length > 24) return "請填物品名稱";
+  if (!isGearCategory(patch.category)) return "請選分類";
+  if (!Number.isInteger(patch.targetQty) || patch.targetQty < 1 || patch.targetQty > 9999) return "請填目標數量";
+  const claimed = claimedQty(item.claims);
+  if (patch.targetQty < claimed) return gearTargetFloorMessage(claimed);
+  item.name = name;
+  item.category = patch.category;
+  item.targetQty = patch.targetQty;
+  item.unit = patch.unit;
+  return null;
+}
+
 export function gearStatus(targetQty: number, claims: { qty: number }[]): {
   status: GearStatus;
   claimedQty: number;

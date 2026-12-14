@@ -2544,6 +2544,14 @@ button.transfer-row:active {
   font-weight: 800;
 }
 
+.field-hint {
+  margin: 6px 0 0;
+  color: #4b5b53;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
 .capsule-stage {
   position: relative;
   display: grid;
