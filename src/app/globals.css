@@ -3244,14 +3244,20 @@ button.transfer-row:active {
   }
 }
 
-/* Home-screen PWA only. A browser tab does not match this, so its layout stays put.
-   Top inset goes on the scrolling content, not on body: body padding shifts the
-   fixed-position viewport on iOS and lifts the tab bar off the screen. */
+/* Home-screen PWA only. A Safari tab does not match, so its layout stays put.
+   iOS 26 (WebKit 301108) gives a black-translucent standalone page a layout
+   viewport short by the status bar. position:fixed;bottom:0 then stops above
+   the real screen, and stretching the bar itself gets clipped. Once the
+   document is at least as tall as the screen, iOS expands the viewport and
+   the bar reaches the edge. 100lvh is that full height; the min() keeps an
+   opaque status bar from adding a scroll. --standalone-gap is the measured
+   shortfall when the top inset is not reported. */
 @media (display-mode: standalone) {
   html,
   body {
     overflow-x: clip;
     padding-bottom: 0;
+    min-height: min(100lvh, calc(100% + max(env(safe-area-inset-top, 0px), var(--standalone-gap, 0px))));
   }
 
   body {
@@ -3259,11 +3265,11 @@ button.transfer-row:active {
   }
 
   .gate {
-    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    padding-top: calc(8px + max(env(safe-area-inset-top, 0px), var(--standalone-gap, 0px)));
   }
 
   .has-tabs {
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: max(env(safe-area-inset-top, 0px), var(--standalone-gap, 0px));
   }
 
   .preview-bar {
