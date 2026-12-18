@@ -158,12 +158,11 @@ test("stored gear categories stay readable after the bucket rename", () => {
   assert.equal(normalizeGearCategory("保暖＆衣物", "gear:heat"), "保暖＆衣物");
 });
 
-test("only the proposer can delete, and not after someone else has claimed", () => {
+test("anyone in the group can delete shared gear", () => {
   const item = { proposedBy: "a", claims: [] as GearItem["claims"] };
   assert.equal(canDeleteGear(item, "a"), true);
-  assert.equal(canDeleteGear(item, "b"), false);
-  assert.equal(canDeleteGear({ proposedBy: null, claims: [] }, "a"), false);
-  assert.equal(canDeleteGear({ proposedBy: "a", claims: [{ participantId: "a", qty: 1, packed: false }] }, "a"), true);
+  assert.equal(canDeleteGear(item, "b"), true);
+  assert.equal(canDeleteGear({ proposedBy: null, claims: [] }, "a"), true);
   assert.equal(
     canDeleteGear({
       proposedBy: "a",
@@ -171,8 +170,8 @@ test("only the proposer can delete, and not after someone else has claimed", () 
         { participantId: "a", qty: 1, packed: false },
         { participantId: "b", qty: 1, packed: false },
       ],
-    }, "a"),
-    false,
+    }, "b"),
+    true,
   );
 });
 
