@@ -102,6 +102,8 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
     ["眼鏡隱形眼鏡藥水", "個人用品"], ["個人藥品", "個人用品"], ["耳塞眼罩頸枕", "個人用品"],
     ["行動電源充電線", "個人用品"], ["歐規轉接頭", "個人用品"], ["髒衣袋液體夾鏈袋", "個人用品"],
     ["交換禮物", "個人用品"],
+    ["多孔充電器", "個人用品"], ["手機防水袋", "雪地與極光裝備"], ["防水收納袋", "個人用品"],
+    ["夾鏈袋", "個人用品"], ["垃圾袋", "個人用品"], ["退燒藥", "個人用品"],
   ] as const;
   const missingGear = MISSING_GEAR.filter((item) => !hub.gear.some((entry) => entry.name === item.name));
   const missingPacking = MISSING_PACKING.filter(([title]) => !hub.packing.some((entry) => entry.title === title));
