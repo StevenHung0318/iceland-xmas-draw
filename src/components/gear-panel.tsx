@@ -83,6 +83,11 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
           依備註代認領 {assignable.length} 項
         </button>
       ) : null}
+      {hub.me.isHost && hub.gear.some((item) => item.claimedQty > 0 && item.note && /^(Alice|黃鈺婷|Jennn|Sun)(帶|訂|保管|代買)/.test(item.note)) ? (
+        <button type="button" className="btn btn-line btn-compact btn-block" disabled={pending} onClick={() => void onRun("/api/hub/gear", { op: "clean-notes" })}>
+          清理代認領備註
+        </button>
+      ) : null}
       <div className="filter-row" role="tablist" aria-label="行李篩選">
         <FilterButton on={filter === "all"} onClick={() => setFilter("all")}>全部 {summary.total}</FilterButton>
         <FilterButton on={filter === "short"} onClick={() => setFilter("short")}>還缺 {summary.short}</FilterButton>
