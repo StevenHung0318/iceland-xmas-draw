@@ -198,9 +198,9 @@ export function setMyPacked<T extends { claims: GearClaim[] }>(item: T, particip
   return { ...item, claims };
 }
 
-export function canDeleteGear(item: { proposedBy: string | null; claims: GearClaim[] }, participantId: string): boolean {
-  if (!item.proposedBy || item.proposedBy !== participantId) return false;
-  return !item.claims.some((claim) => claim.participantId !== participantId && claim.qty > 0);
+export function canDeleteGear(_item: { proposedBy: string | null; claims: GearClaim[] }, _participantId: string): boolean {
+  // Group decision (2026-12-18): anyone in the trip can delete shared gear.
+  return true;
 }
 
 /** Shared items this person promised, in list order, for the personal suitcase. */
