@@ -107,10 +107,7 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
   const missingPacking = MISSING_PACKING.filter(([title]) => !hub.packing.some((entry) => entry.title === title));
 
   async function topUpChecklist() {
-    for (const item of missingGear) {
-      const ok = await onRun("/api/hub/gear", { op: "add", ...item });
-      if (!ok) return;
-    }
+    // Private packing only; shared-gear suggestions need host confirmation.
     for (const [title, category] of missingPacking) {
       const ok = await onRun("/api/hub/packing", { op: "add", title, category });
       if (!ok) return;
@@ -130,9 +127,9 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
           清理代認領備註
         </button>
       ) : null}
-      {hub.me.isHost && missingGear.length + missingPacking.length > 0 ? (
+      {hub.me.isHost && missingPacking.length > 0 ? (
         <button type="button" className="btn btn-line btn-compact btn-block" disabled={pending} onClick={() => void topUpChecklist()}>
-          補齊出發清單（公用 {missingGear.length}＋私人 {missingPacking.length}）
+          補齊我的私人清單（{missingPacking.length} 項）
         </button>
       ) : null}
       <div className="filter-row" role="tablist" aria-label="行李篩選">
