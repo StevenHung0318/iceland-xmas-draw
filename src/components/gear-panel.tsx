@@ -75,6 +75,48 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
     }
   }
 
+  // Host-only departure checklist top-up (researched 2026-12-18 from
+  // Finland/Iceland winter travellers): adds only what's missing.
+  const MISSING_GEAR = [
+    { name: "簡易冰爪", category: "保暖＆衣物", targetQty: 5, unit: "雙", note: "結冰路面防滑，一人一雙" },
+    { name: "多孔充電器", category: "電子＆充電", targetQty: 1, unit: "個", note: "住宿插座少" },
+    { name: "手機防水袋", category: "電子＆充電", targetQty: 2, unit: "個", note: "瀑布、溫泉用" },
+    { name: "防水收納袋", category: "其他", targetQty: 2, unit: "個", note: "裝濕衣物、泳衣" },
+    { name: "夾鏈袋", category: "飲食＆生活", targetQty: 1, unit: "包", note: "分裝、防水" },
+    { name: "垃圾袋", category: "飲食＆生活", targetQty: 1, unit: "包", note: "車上、濕衣物" },
+    { name: "退燒藥", category: "藥品＆應急", targetQty: 1, unit: "盒", note: "" },
+    { name: "暈車藥", category: "藥品＆應急", targetQty: 1, unit: "盒", note: "長途自駕" },
+    { name: "OK繃水泡貼", category: "藥品＆應急", targetQty: 1, unit: "包", note: "" },
+  ] as const;
+  const MISSING_PACKING = [
+    ["美麗諾發熱衣褲2套", "洋蔥保暖穿搭"], ["刷毛或輕羽絨中層", "洋蔥保暖穿搭"],
+    ["防水防風硬殼外套", "洋蔥保暖穿搭"], ["防水長褲或雪褲", "洋蔥保暖穿搭"],
+    ["羊毛襪3到4雙", "洋蔥保暖穿搭"], ["毛帽脖圍", "洋蔥保暖穿搭"],
+    ["防水觸控手套加薄內手套", "洋蔥保暖穿搭"], ["防水登山靴", "洋蔥保暖穿搭"],
+    ["日常長褲2條", "洋蔥保暖穿搭"], ["內衣褲睡衣", "洋蔥保暖穿搭"], ["室內拖鞋", "洋蔥保暖穿搭"],
+    ["簡易冰爪", "雪地與極光裝備"], ["墨鏡", "雪地與極光裝備"], ["泳衣快乾毛巾", "雪地與極光裝備"],
+    ["暖暖包手腳底", "雪地與極光裝備"], ["保溫瓶水壺", "雪地與極光裝備"], ["聖誕帽", "雪地與極光裝備"],
+    ["護照", "證件與金融"], ["信用卡2張開通PIN", "證件與金融"], ["歐元現金分攤", "證件與金融"],
+    ["旅平險保單確認", "證件與金融"], ["eSIM安裝開通", "證件與金融"], ["訂房機票離線存檔", "證件與金融"],
+    ["牙刷牙膏洗面乳", "個人用品"], ["保濕乳液防曬", "個人用品"], ["刮鬍刀", "個人用品"],
+    ["眼鏡隱形眼鏡藥水", "個人用品"], ["個人藥品", "個人用品"], ["耳塞眼罩頸枕", "個人用品"],
+    ["行動電源充電線", "個人用品"], ["歐規轉接頭", "個人用品"], ["髒衣袋液體夾鏈袋", "個人用品"],
+    ["交換禮物", "個人用品"],
+  ] as const;
+  const missingGear = MISSING_GEAR.filter((item) => !hub.gear.some((entry) => entry.name === item.name));
+  const missingPacking = MISSING_PACKING.filter(([title]) => !hub.packing.some((entry) => entry.title === title));
+
+  async function topUpChecklist() {
+    for (const item of missingGear) {
+      const ok = await onRun("/api/hub/gear", { op: "add", ...item });
+      if (!ok) return;
+    }
+    for (const [title, category] of missingPacking) {
+      const ok = await onRun("/api/hub/packing", { op: "add", title, category });
+      if (!ok) return;
+    }
+  }
+
   return (
     <div className="gear-stack mt-3 grid gap-3">
       <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setAdding(true)}>＋ 新增公用物品</button>
@@ -86,6 +128,11 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
       {hub.me.isHost && hub.gear.some((item) => item.claimedQty > 0 && item.note && /^(Alice|黃鈺婷|Jennn|Sun)(帶|訂|保管|代買)/.test(item.note)) ? (
         <button type="button" className="btn btn-line btn-compact btn-block" disabled={pending} onClick={() => void onRun("/api/hub/gear", { op: "clean-notes" })}>
           清理代認領備註
+        </button>
+      ) : null}
+      {hub.me.isHost && missingGear.length + missingPacking.length > 0 ? (
+        <button type="button" className="btn btn-line btn-compact btn-block" disabled={pending} onClick={() => void topUpChecklist()}>
+          補齊出發清單（公用 {missingGear.length}＋私人 {missingPacking.length}）
         </button>
       ) : null}
       <div className="filter-row" role="tablist" aria-label="行李篩選">
