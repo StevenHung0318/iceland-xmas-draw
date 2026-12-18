@@ -57,9 +57,32 @@ function SharedGear({ hub, pending, onRun }: { hub: HubState; pending: boolean; 
     return true;
   });
 
+  // Host-only: items synced from chat carry the bringer in their note
+  // (e.g. "Alice帶"). Record those claims for the bringer in one tap.
+  const NOTE_BRINGERS: Record<string, string> = { Alice: "Alice", 黃鈺婷: "Una", Jennn: "Jen", Sun: "S" };
+  const assignable = hub.gear.filter((item) => {
+    if (item.claimedQty > 0 || !item.note) return false;
+    const bringer = Object.keys(NOTE_BRINGERS).find((name) => item.note?.startsWith(name));
+    return bringer !== undefined && hub.people.some((person) => person.nickname === NOTE_BRINGERS[bringer]);
+  });
+
+  async function assignAll() {
+    for (const item of assignable) {
+      const bringer = Object.keys(NOTE_BRINGERS).find((name) => item.note?.startsWith(name));
+      if (!bringer) continue;
+      const ok = await onRun("/api/hub/gear", { op: "assign", id: item.id, nickname: NOTE_BRINGERS[bringer], qty: item.targetQty });
+      if (!ok) return;
+    }
+  }
+
   return (
     <div className="gear-stack mt-3 grid gap-3">
       <button type="button" className="btn btn-gold btn-compact btn-block" onClick={() => setAdding(true)}>＋ 新增公用物品</button>
+      {hub.me.isHost && assignable.length > 0 ? (
+        <button type="button" className="btn btn-line btn-compact btn-block" disabled={pending} onClick={() => void assignAll()}>
+          依備註代認領 {assignable.length} 項
+        </button>
+      ) : null}
       <div className="filter-row" role="tablist" aria-label="行李篩選">
         <FilterButton on={filter === "all"} onClick={() => setFilter("all")}>全部 {summary.total}</FilterButton>
         <FilterButton on={filter === "short"} onClick={() => setFilter("short")}>還缺 {summary.short}</FilterButton>
