@@ -384,6 +384,20 @@ export async function postGear(body: Record<string, unknown>): Promise<HubState>
       trip.gear[trip.gear.indexOf(item)] = setMyClaim(item, targetId, requireInt(body.qty, 0, 9999, "數量不正確"));
       return trip;
     }
+    if (body.op === "clean-notes") {
+      // Host-only: once claims are recorded, "X帶" notes are redundant.
+      // Strip the bringer prefix, keep any extra info after it.
+      if (!room.hostId || room.hostId !== person.id) throw new AppError("只有主辦人可以清理備註", 403);
+      for (const item of trip.gear) {
+        if (!item.note || item.claims.length === 0) continue;
+        const cleaned = item.note
+          .replace(/^(Alice|黃鈺婷|Jennn|Sun)(帶|訂|保管)，?/, "")
+          .replace(/^黃鈺婷(?=代買)/, "")
+          .trim();
+        item.note = cleaned || null;
+      }
+      return trip;
+    }
     if (body.op === "packed") {
       const item = trip.gear.find((entry) => entry.id === body.id);
       if (!item) throw new AppError("找不到這個項目", 404);
