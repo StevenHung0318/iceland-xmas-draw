@@ -374,6 +374,16 @@ export async function postGear(body: Record<string, unknown>): Promise<HubState>
       trip.gear[trip.gear.indexOf(item)] = setMyClaim(item, person.id, requireInt(body.qty, 0, 9999, "數量不正確"));
       return trip;
     }
+    if (body.op === "assign") {
+      // Host-only: record a claim on behalf of a member who already agreed
+      // in chat (e.g. LINE), so it shows exactly like they claimed it.
+      if (!room.hostId || room.hostId !== person.id) throw new AppError("只有主辦人可以代認領", 403);
+      const item = trip.gear.find((entry) => entry.id === body.id);
+      if (!item) throw new AppError("找不到這個項目", 404);
+      const targetId = idByName(room, body.nickname);
+      trip.gear[trip.gear.indexOf(item)] = setMyClaim(item, targetId, requireInt(body.qty, 0, 9999, "數量不正確"));
+      return trip;
+    }
     if (body.op === "packed") {
       const item = trip.gear.find((entry) => entry.id === body.id);
       if (!item) throw new AppError("找不到這個項目", 404);
