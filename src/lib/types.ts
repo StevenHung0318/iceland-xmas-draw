@@ -59,8 +59,7 @@ export type PublicSlip = {
   zhuyin: string;
   hint: string;
   authorNickname?: string;
-    answersRevealed: boolean;
-  answer?: string | null;
+      answer?: string | null;
 };
 
 export type PublicPair = {
