@@ -35,6 +35,7 @@ export type RoomDoc = {
   createdAt: string;
   drawnAt: string | null;
   revealedAt: string | null;
+    answersRevealedAt: string | null;
   participants: Participant[];
   wishes: Wish[];
   assignments: Assignment[];
@@ -58,6 +59,7 @@ export type PublicSlip = {
   zhuyin: string;
   hint: string;
   authorNickname?: string;
+    answersRevealed: boolean;
   answer?: string | null;
 };
 
@@ -83,6 +85,7 @@ export type PublicRoom = {
   budget: string | null;
   exchangeDate: string | null;
   status: RoomStatus;
+  answersRevealed: boolean;
   joinedCount: number;
   submittedCount: number;
   participants: PublicParticipant[];
