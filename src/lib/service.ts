@@ -59,6 +59,7 @@ export async function resetEvent(): Promise<PublicRoom> {
     room.status = "lobby";
     room.drawnAt = null;
     room.revealedAt = null;
+    room.answersRevealedAt = null;
     room.participants = [];
     room.wishes = [];
     room.assignments = [];
@@ -178,6 +179,24 @@ export async function revealRoom(
     if (room.status === "revealed") return room;
     room.status = "revealed";
     room.revealedAt = new Date().toISOString();
+    return room;
+  });
+  return toPublicRoom(doc, participantId);
+}
+
+export async function revealAnswers(
+  rawCode: string,
+  participantId: string,
+  confirm: unknown,
+  acknowledge: unknown,
+): Promise<PublicRoom> {
+  if (confirm !== true || acknowledge !== true) throw new AppError("需要兩段確認才能公開正解", 400);
+  const code = normalizeCode(rawCode);
+  const doc = await mutate(code, (room) => {
+    if (!room.hostId || room.hostId !== participantId) throw new AppError("只有主辦人可以公開正解", 403);
+    if (room.status !== "revealed") throw new AppError("還沒揭曉配對，不能公開正解", 400);
+    if (room.answersRevealedAt) return room;
+    room.answersRevealedAt = new Date().toISOString();
     return room;
   });
   return toPublicRoom(doc, participantId);
