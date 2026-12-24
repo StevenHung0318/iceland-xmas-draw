@@ -240,6 +240,7 @@ export async function seedPreview(): Promise<{ ok: true; signedIn: boolean; crea
       current.status = "lobby";
       current.drawnAt = null;
       current.revealedAt = null;
+      current.answersRevealedAt = null;
     }
     return current;
   });
