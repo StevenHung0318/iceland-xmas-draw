@@ -248,22 +248,6 @@ function Login({ onDone }: { onDone: (room: PublicRoom) => void }) {
     }
   }
 
-  async function revealAnswersNow() {
-    setPending(true);
-    setError(null);
-    try {
-      onRoom(await api<PublicRoom>("/api/event/reveal-answers", {
-        method: "POST",
-        body: JSON.stringify({ confirm: true, acknowledge: true }),
-      }));
-      setAnswersStep(0);
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "請再試一次");
-    } finally {
-      setPending(false);
-    }
-  }
-
   return (
     <form className="card mt-4 p-4" onSubmit={onSubmit} data-testid="join-form">
       <label className="label" htmlFor="join-name">暱稱</label>
@@ -595,22 +579,6 @@ function DrawBar({ onRoom }: { onRoom: (room: PublicRoom) => void }) {
         body: JSON.stringify({ confirm: true }),
       }));
       setOpen(false);
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "請再試一次");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function revealAnswersNow() {
-    setPending(true);
-    setError(null);
-    try {
-      onRoom(await api<PublicRoom>("/api/event/reveal-answers", {
-        method: "POST",
-        body: JSON.stringify({ confirm: true, acknowledge: true }),
-      }));
-      setAnswersStep(0);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "請再試一次");
     } finally {
