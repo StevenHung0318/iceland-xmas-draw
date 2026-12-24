@@ -27,6 +27,7 @@ function room(): RoomDoc {
     createdAt: "2026-12-01T00:00:00.000Z",
     drawnAt: "2026-12-02T00:00:00.000Z",
     revealedAt: null,
+    answersRevealedAt: null,
     participants: [
       { id: "pid-a", nickname: "小雪", pinHash: "scrypt$salt$hash", createdAt: "", failedAttempts: 0, lockedUntil: null },
       { id: "pid-b", nickname: "阿凱", pinHash: "scrypt$salt$hash", createdAt: "", failedAttempts: 0, lockedUntil: null },
