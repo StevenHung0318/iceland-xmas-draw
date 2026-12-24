@@ -17,7 +17,7 @@ function shufflePairs(items: readonly PublicPair[]): PublicPair[] {
   return copy;
 }
 
-function PairCard({ pair, yours, showAnswer, onRevealAnswer }: { pair: PublicPair; yours: boolean; showAnswer: boolean; onRevealAnswer?: () => void }) {
+function PairCard({ pair, yours, answersRevealed }: { pair: PublicPair; yours: boolean; answersRevealed: boolean }) {
   const { hub } = useHub();
   const face = (name: string) => hub?.people.find((person) => person.nickname === name);
   return (
@@ -35,25 +35,25 @@ function PairCard({ pair, yours, showAnswer, onRevealAnswer }: { pair: PublicPai
         <span className="pair-label">提示：</span>
         <span className="pair-value">{pair.hint}</span>
       </p>
-      {showAnswer ? (
+      {!answersRevealed ? (
+        <p className="pair-line">
+          <span className="pair-label">正解：</span>
+          <span className="pair-value">先猜猜看，正解還沒公開</span>
+        </p>
+      ) : (
         <p className="pair-line">
           <span className="pair-label">正解：</span>
           <span className="pair-value">{pair.answer?.trim() ? pair.answer : "沒有留下正解"}</span>
         </p>
-      ) : (
-        <button type="button" className="btn btn-line mt-3 h-11 min-h-11 px-4 text-sm" onClick={onRevealAnswer}>
-          翻開正解
-        </button>
       )}
     </article>
   );
 }
 
-export function RevealBoard({ you, board }: { you: string; board: PublicPair[] }) {
+export function RevealBoard({ you, board, answersRevealed }: { you: string; board: PublicPair[]; answersRevealed: boolean }) {
   const [order] = useState(() => shufflePairs(board));
   const [mode, setMode] = useState<"choose" | "one" | "all">("choose");
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, boolean>>({});
   const current = order[index];
 
   if (mode === "choose") {
@@ -83,12 +83,7 @@ export function RevealBoard({ you, board }: { you: string; board: PublicPair[] }
             一次看全部
           </button>
         </div>
-        <PairCard
-          pair={current}
-          yours={current.giver === you}
-          showAnswer={Boolean(answers[index])}
-          onRevealAnswer={() => setAnswers((prev) => ({ ...prev, [index]: true }))}
-        />
+        <PairCard pair={current} yours={current.giver === you} answersRevealed={answersRevealed} />
         <button
           type="button"
           className="btn btn-primary btn-block mt-3"
@@ -112,7 +107,7 @@ export function RevealBoard({ you, board }: { you: string; board: PublicPair[] }
         </button>
       </div>
       {board.map((pair) => (
-        <PairCard key={`${pair.giver}-${pair.receiver}`} pair={pair} yours={pair.giver === you} showAnswer />
+        <PairCard key={`${pair.giver}-${pair.receiver}`} pair={pair} yours={pair.giver === you} answersRevealed={answersRevealed} />
       ))}
     </section>
   );
