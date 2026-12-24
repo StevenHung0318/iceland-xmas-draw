@@ -19,6 +19,7 @@ function blankEvent(): RoomDoc {
     createdAt: new Date().toISOString(),
     drawnAt: null,
     revealedAt: null,
+    answersRevealedAt: null,
     participants: [],
     wishes: [],
     assignments: [],
