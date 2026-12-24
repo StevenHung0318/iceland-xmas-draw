@@ -17,6 +17,7 @@ function room(status: RoomDoc["status"]): RoomDoc {
     createdAt: "2026-12-01T00:00:00.000Z",
     drawnAt: status === "lobby" ? null : "2026-12-02T00:00:00.000Z",
     revealedAt: status === "revealed" ? "2026-12-20T00:00:00.000Z" : null,
+    answersRevealedAt: null,
     participants: [
       { id: "a", nickname: "小雪", pinHash: "scrypt$salt$hash", createdAt: "", failedAttempts: 0, lockedUntil: null },
       { id: "b", nickname: "阿凱", pinHash: "scrypt$salt$hash", createdAt: "", failedAttempts: 0, lockedUntil: null },
@@ -61,9 +62,27 @@ test("reveal shows the full board only to a participant", () => {
   const view = toPublicRoom(room("revealed"), "a");
   assert.equal(view.board?.length, 3);
   assert.equal(view.mySlip?.authorNickname, "阿凱");
-  assert.equal(view.mySlip?.answer, "香蕉");
   const stranger = toPublicRoom(room("revealed"), null);
   assert.equal(stranger.board, null);
   assert.equal(stranger.mySlip, null);
   assert.equal(JSON.stringify(stranger).includes("香蕉"), false);
+});
+
+test("after pair reveal the answers stay hidden until the answers stage", () => {
+  const view = toPublicRoom(room("revealed"), "a");
+  assert.equal(view.answersRevealed, false);
+  assert.equal(view.mySlip?.answer, undefined);
+  for (const pair of view.board ?? []) assert.equal(pair.answer, null);
+  for (const secret of ["香蕉", "蘋果", "葡萄"]) {
+    assert.equal(JSON.stringify(view).includes(secret), false, secret);
+  }
+});
+
+test("answers stage unlocks the board answers and the slip answer", () => {
+  const doc = room("revealed");
+  doc.answersRevealedAt = "2026-12-25T00:00:00.000Z";
+  const view = toPublicRoom(doc, "a");
+  assert.equal(view.answersRevealed, true);
+  assert.equal(view.mySlip?.answer, "香蕉");
+  assert.equal(view.board?.find((pair) => pair.giver === "小雪")?.answer, "香蕉");
 });
