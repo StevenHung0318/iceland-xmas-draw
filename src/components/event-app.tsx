@@ -248,6 +248,22 @@ function Login({ onDone }: { onDone: (room: PublicRoom) => void }) {
     }
   }
 
+  async function revealAnswersNow() {
+    setPending(true);
+    setError(null);
+    try {
+      onRoom(await api<PublicRoom>("/api/event/reveal-answers", {
+        method: "POST",
+        body: JSON.stringify({ confirm: true, acknowledge: true }),
+      }));
+      setAnswersStep(0);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "請再試一次");
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <form className="card mt-4 p-4" onSubmit={onSubmit} data-testid="join-form">
       <label className="label" htmlFor="join-name">暱稱</label>
@@ -395,6 +411,8 @@ function GiftView({
     () => false,
   );
   const [revealStep, setRevealStep] = useState<0 | 1 | 2>(0);
+  const [answersStep, setAnswersStep] = useState<0 | 1 | 2>(0);
+  const [answersAck, setAnswersAck] = useState(false);
   const [ack, setAck] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -404,7 +422,37 @@ function GiftView({
   if (room.status === "revealed" && room.board) {
     return (
       <div className="mt-4">
-        <RevealBoard you={you.nickname} board={room.board} />
+        <RevealBoard you={you.nickname} board={room.board} answersRevealed={room.answersRevealed} />
+        {you.isHost && !room.answersRevealed ? (
+          <button type="button" className="btn btn-primary btn-block mt-3" data-testid="reveal-answers-button" onClick={() => { setAnswersAck(false); setAnswersStep(1); }}>
+            公開正解
+          </button>
+        ) : null}
+        {answersStep === 1 ? (
+          <Modal title="公開正解" onClose={() => setAnswersStep(0)} testId="reveal-answers-step-1">
+            <p>配對已經公開，現在要公開每一份禮物的正解。</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="btn btn-line" onClick={() => setAnswersStep(0)}>先不要</button>
+              <button type="button" className="btn btn-primary" data-testid="reveal-answers-continue" onClick={() => setAnswersStep(2)}>繼續</button>
+            </div>
+          </Modal>
+        ) : null}
+        {answersStep === 2 ? (
+          <Modal title="最後確認" onClose={() => setAnswersStep(0)} testId="reveal-answers-step-2">
+            <p>正解公開後不能收回，猜禮物環節就結束了。</p>
+            <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5" checked={answersAck} onChange={(event) => setAnswersAck(event.target.checked)} data-testid="reveal-answers-ack" />
+              <span>現在公開正解</span>
+            </label>
+            {error ? <p className="mt-2 text-sm text-[#b91c1c]">{error}</p> : null}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="btn btn-line" onClick={() => setAnswersStep(0)}>取消</button>
+              <button type="button" className="btn btn-primary" data-testid="reveal-answers-confirm" disabled={!answersAck || pending} onClick={() => void revealAnswersNow()}>
+                {pending ? "…" : "公開正解"}
+              </button>
+            </div>
+          </Modal>
+        ) : null}
       </div>
     );
   }
@@ -424,6 +472,22 @@ function GiftView({
         body: JSON.stringify({ confirm: true, acknowledge: true }),
       }));
       setRevealStep(0);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "請再試一次");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function revealAnswersNow() {
+    setPending(true);
+    setError(null);
+    try {
+      onRoom(await api<PublicRoom>("/api/event/reveal-answers", {
+        method: "POST",
+        body: JSON.stringify({ confirm: true, acknowledge: true }),
+      }));
+      setAnswersStep(0);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "請再試一次");
     } finally {
@@ -531,6 +595,22 @@ function DrawBar({ onRoom }: { onRoom: (room: PublicRoom) => void }) {
         body: JSON.stringify({ confirm: true }),
       }));
       setOpen(false);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : "請再試一次");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function revealAnswersNow() {
+    setPending(true);
+    setError(null);
+    try {
+      onRoom(await api<PublicRoom>("/api/event/reveal-answers", {
+        method: "POST",
+        body: JSON.stringify({ confirm: true, acknowledge: true }),
+      }));
+      setAnswersStep(0);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "請再試一次");
     } finally {
