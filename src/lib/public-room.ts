@@ -17,6 +17,7 @@ export function toPublicRoom(doc: RoomDoc, viewerId: string | null): PublicRoom 
     budget: doc.budget,
     exchangeDate: doc.exchangeDate,
     status: doc.status,
+    answersRevealed: Boolean(doc.answersRevealedAt),
     joinedCount: doc.participants.length,
     submittedCount: doc.wishes.length,
     participants: doc.participants.map((person) => ({
@@ -53,7 +54,7 @@ function slipFor(doc: RoomDoc, viewerId: string | null): PublicSlip | null {
       zhuyin: wish.zhuyin,
       hint: wish.hint,
       authorNickname: author?.nickname ?? "",
-      answer: wish.answer,
+      ...(doc.answersRevealedAt ? { answer: wish.answer } : {}),
     };
   }
   return {
@@ -73,7 +74,7 @@ function boardFor(doc: RoomDoc): PublicPair[] {
         receiver: receiver?.nickname ?? "",
         zhuyin: wish?.zhuyin ?? "",
         hint: wish?.hint ?? "",
-        answer: wish?.answer ?? null,
+        answer: doc.answersRevealedAt ? wish?.answer ?? null : null,
       };
     })
     .sort((a, b) => a.giver.localeCompare(b.giver, "zh-TW"));
